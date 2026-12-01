@@ -1,17 +1,15 @@
-// DFPlayer Mini wrapper with a non-blocking one-slot delay queue (spec 8).
-// If the module or SD card is missing, every call becomes a no-op and the
-// game keeps running silently.
+// Sound effects on the CYD's onboard speaker amplifier, with a non-blocking
+// one-slot delay queue (spec 8). Tracks are built-in tone sequences.
 #ifndef AUDIO_H
 #define AUDIO_H
 
 #include <stdint.h>
 
-// Resets the DFPlayer and waits up to ~2.2 s for its "card online" message
-// (setup only). Returns false if the module or SD card did not answer.
+// Sets up the PWM output on PIN_SPEAKER. Always returns true.
 bool audioInit();
 bool audioOk();
 
-// Plays /mp3/000<track>.mp3 now, cutting off whatever is playing. Requests
+// Plays sound <track> (TRK_* in config.h) now, cutting off whatever is playing. Requests
 // less than AUDIO_MIN_GAP_MS after the previous one are dropped, except the
 // explosion, lose, and win tracks.
 void audioPlay(uint8_t track);
@@ -26,6 +24,7 @@ void audioCancelQueued();
 void audioUpdate();
 
 // Changes the volume (0-30) at runtime; used by the stage 3 test.
+// 0 = silent.
 void audioSetVolume(uint8_t volume);
 
 #endif

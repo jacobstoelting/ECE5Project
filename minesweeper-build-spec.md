@@ -1,80 +1,100 @@
-# Build Spec: Heart-Rate Minesweeper (Arduino Uno)
+# Build Spec: Heart-Rate Minesweeper (ESP32-2432S028R + Arduino Uno)
 
-> **For Claude Code.** Generate the complete Arduino codebase described below. Follow the module layout, the pin map, and the Uno constraints exactly. Build and verify it in the stages listed in section 11, and stop after each stage so the hardware can be tested before moving on. Where this spec says "tunable", put the value in `config.h`.
+> **For Claude Code.** This is a PlatformIO project (`platformio.ini` at the root, code in `src/` and `include/`). Follow the module layout, the pin map, and the rules below. Build and verify in the stages of section 11, and stop after each stage so the hardware can be tested. Where this spec says "tunable", put the value in `include/config.h`.
+>
+> **Changed 2026-12-01:** the game moved from an Uno driving a separate ILI9341 to the **ESP32-2432S028R** ("CYD": ESP32 with a built-in 2.8" screen and speaker amplifier). The Uno stays as the joystick/flag-button controller. The 74VHC86 level shifter, the resistor-divider screen wiring, the DFPlayer Mini, the pulse sensor, and the separate ESP32 DevKit heart-rate bridge are all retired.
 
 ---
 
 ## 1. Project summary
 
-A handheld Minesweeper game for ECE 5, built on an Arduino Uno. The player moves a cursor with a joystick, presses the joystick to reveal a cell, and presses a separate button to flag a cell. The twist: every move has a countdown timer, and **the time allowed shrinks as the player's heart rate rises**. Heart rate comes from an analog pulse sensor that the player rests a free finger on. If the timer runs out, the player loses with the same explosion as hitting a mine. Sound effects play through a DFPlayer Mini.
+A handheld Minesweeper game for ECE 5. The player moves a cursor with a joystick, presses the joystick to reveal a cell, and presses a separate button to flag a cell. The twist: every move has a countdown timer, and **the time allowed shrinks as the player's heart rate rises**. Heart rate comes from the player's Garmin watch, read over Bluetooth LE. If the timer runs out, the player loses with the same explosion as hitting a mine.
+
+Two boards:
+- **ESP32-2432S028R (CYD)** runs the game: screen, sound (onboard amplifier), and the Bluetooth link to the watch.
+- **Arduino Uno** is the input controller: it reads the joystick and flag button and streams their raw state to the CYD over one serial wire. It runs a tiny sketch (`src/uno/controller.cpp`) and no game logic. Using the Uno avoids any soldering on the CYD, which only breaks out three spare GPIOs.
 
 ---
 
 ## 2. Hardware and pin map
 
-| Part | Notes | Uno pins |
+### 2.1 CYD (fixed by the board)
+
+| Function | ESP32 GPIO | Notes |
 |---|---|---|
-| ILI9341 2.8" SPI TFT, 320×240 | Hardware SPI through a 74HC4050 level shifter (3.3 V logic) | SCK **13**, MOSI **11**, MISO **12**, CS **10**, DC **9**, RST **8** |
-| DFPlayer Mini + 8 Ω speaker | SoftwareSerial at 9600 baud. Powered from the Uno 5 V pin for now, 470 µF cap at the module | Uno **2** ← module TX; Uno **3** → module RX through 1 kΩ |
-| Analog joystick | X/Y analog, push switch active-low | X **A0**, Y **A1**, press **4** |
-| Flag push button | To GND, active-low | **5** |
-| Pulse sensor (Comimark analog clone) | Mounted face-up as a finger pad | Signal **A2** |
-| Power | Power bank → switch → Uno USB | |
-| *Optional:* ESP32 DevKit V1 heart-rate bridge | Reads a Garmin watch over Bluetooth LE and sends `HR <bpm>` lines (section 7.5). Own USB power, shared GND | Uno **D0 (RX)** ← ESP32 GPIO17 (TX2) |
+| Screen ILI9341 320×240, HSPI | SCK **14**, MOSI **13**, MISO **12**, CS **15**, DC **2**, RST none (`-1`), backlight **21** (HIGH = on) | Built in, 3.3 V, no level shifting |
+| Speaker | **26** | Onboard amplifier → 2-pin **SPEAK** connector (JST 1.25 mm). The 8 Ω speaker plugs in here |
+| Uno link RX | **27** | On the **CN1** connector (GND, IO22, IO27, 3.3V) |
+| Touch (XPT2046) | 25, 32, 39, 33, 36 | Not used |
+| SD slot, RGB LED, light sensor | 5/18/19/23, 4/16/17, 34 | Not used |
+| Spare | 22 (CN1/P3), 35 (P3, input only) | Free for later |
 
-Free pins: 6, 7, A3, A4, A5. Leave **A3 unconnected**: it is read as a floating input to seed the random number generator.
+**Board version:** this spec assumes the single micro-USB version, which has an ILI9341. The two-port (micro-USB + USB-C) version uses an ST7789 and needs a different driver.
 
-**Pin warnings for the code:**
-- Pin 13 is the SPI clock. **Never** use `LED_BUILTIN`, `pinMode(13, …)`, or PulseSensor Playground's `blinkOnPulse(13)` / `fadeOnPulse(…)`. Those would break the display.
-- Pins 10 to 13 belong to the screen. Do not put SoftwareSerial on them.
-- Use `INPUT_PULLUP` for pins 4 and 5.
+### 2.2 Uno (controller)
+
+| Part | Uno pins | Notes |
+|---|---|---|
+| Analog joystick | X **A0**, Y **A1**, press **4** | Powered from the Uno 5 V; press is active-low (`INPUT_PULLUP`) |
+| Flag push button | **5** | To GND, active-low (`INPUT_PULLUP`) |
+| Link to CYD | **D1 (TX)** | D1 → 1 kΩ → CYD GPIO27, with 2 kΩ from GPIO27 to GND (5 V → 3.3 V). Uno GND → CYD GND |
+
+### 2.3 Link protocol
+
+Every `LINK_PERIOD_MS` (20 ms) the Uno sends one line at `LINK_BAUD` (115200):
+
+```
+S <x> <y> <reveal> <flag>\n      e.g.  S 512 498 0 1
+```
+
+`x`, `y` = raw `analogRead` (0–1023). `reveal`, `flag` = 1 while held. The CYD ignores any line that does not match exactly. If no good line arrives for `LINK_LOST_MS` (250 ms), the CYD treats the stick as centered and both buttons as up. Only Uno → CYD is wired, so uploads to the Uno work with the link in place (the CYD just ignores the upload traffic).
+
+### 2.4 Power
+
+Power bank → each board on its own USB cable (two-port bank or a USB splitter). The grounds are joined through the link wiring. Keep the CYD's micro-USB free for uploads and the serial monitor.
 
 ---
 
 ## 3. Libraries
 
-Install with the Arduino Library Manager (or `arduino-cli lib install`):
+Declared in `platformio.ini`; PlatformIO installs them.
 
-| Library | Use |
-|---|---|
-| `Adafruit GFX Library` | Drawing primitives and text |
-| `Adafruit ILI9341` | Display driver: `Adafruit_ILI9341 tft(10, 9, 8);` (hardware SPI) |
-| `PulseSensor Playground` | Beat detection with interrupts |
-| `DFRobotDFPlayerMini` | DFPlayer control |
-| `SoftwareSerial` | Built in |
+| Library | Board | Use |
+|---|---|---|
+| `adafruit/Adafruit GFX Library` | CYD | Drawing primitives and text |
+| `adafruit/Adafruit ILI9341` | CYD | Display driver on a custom HSPI bus: `SPIClass tftSpi(HSPI); Adafruit_ILI9341 tft(&tftSpi, 2, 15, -1);` and `tftSpi.begin(14, 12, 13, 15)` before `tft.begin()` |
+| `h2zero/NimBLE-Arduino` ^2.1 | CYD | Bluetooth LE client for the watch |
+| (none) | Uno | The controller sketch uses only the Arduino core |
 
-Do **not** use `tone()`, `Servo`, or any library that takes over Timer2 (see section 9).
+Sound uses the ESP32's LEDC PWM directly; no audio library and no SD card.
 
 ---
 
 ## 4. File and module structure
 
-Arduino sketch folder named `Minesweeper/` (the folder name must match the `.ino`):
-
 ```
-Minesweeper/
-  Minesweeper.ino   // setup() and loop() only: init modules, then call update functions
-  config.h          // every pin, tunable constant, color, and track number
-  board.h / .cpp    // pure game logic: cells, mine placement, counts, flood fill, win check.
-                    //   NO Arduino or display includes, so it can be unit tested on a PC.
-  display.h / .cpp  // all drawing: cells, cursor, status bar, screens, explosion animation
-  input.h / .cpp    // joystick reading with dead zone and auto-repeat, button debouncing
-  heart.h / .cpp    // PulseSensor Playground wrapper, calibration, 8-beat average, move-time formula
-  audio.h / .cpp    // DFPlayer wrapper, non-blocking sound queue
-  game.h / .cpp     // state machine; ties the modules together
-tests/
-  host/board_test.cpp        // g++ unit tests for board.cpp, run on a PC
-  01_display/01_display.ino  // stage test sketches (section 11)
-  02_input/02_input.ino
-  03_audio/03_audio.ino
-  04_heart/04_heart.ino
-README.md                    // wiring table, library list, SD card setup, how to build and test
+platformio.ini           // envs: cyd (game), test_display/input/audio/heart (stage tests),
+                         //       uno_controller (Uno), native (PC unit tests)
+include/config.h         // every pin, tunable constant, color, and sound number (both boards)
+include/*.h, src/*.cpp   // CYD modules:
+  board                  //   pure game logic: cells, mine placement, counts, flood fill, win check.
+                         //   NO Arduino or display includes, so it is unit tested on a PC.
+  display                //   all drawing: cells, cursor, status bar, screens, explosion animation
+  input                  //   reads the Uno link; dead zone, auto-repeat, debouncing
+  heart                  //   Garmin watch over BLE (own FreeRTOS task), calibration, move-time formula
+  heart_math.h           //   pure move-time math, unit tested on a PC
+  audio                  //   tone-sequence sound effects on GPIO26, non-blocking
+  game                   //   state machine; ties the modules together (stage 5)
+src/main.cpp             // CYD setup() and loop() only
+src/stages/test_*.cpp    // stage test sketches (section 11)
+src/uno/controller.cpp   // the Uno's whole program
+test/test_board, test/test_heart_math   // PlatformIO native unit tests
+README.md                // wiring, setup, build commands
 ```
 
 Module rules:
-- Each module exposes a small set of plain functions (`displayInit()`, `inputUpdate()`, `heartUpdate()`, …). Classes are fine but avoid dynamic allocation (`new`, `malloc`, `String`) entirely.
+- Each module exposes a small set of plain functions (`displayInit()`, `inputUpdate()`, `heartUpdate()`, …). Avoid `String` and dynamic allocation in the game loop.
 - `board.cpp` only knows about cells and indices. The game layer tells `display` which cells changed.
-- **PulseSensor Playground must be included in exactly one `.cpp` file** (`heart.cpp`), with `#define USE_ARDUINO_INTERRUPTS true` placed directly before `#include <PulseSensorPlayground.h>`. Including it in more than one file causes duplicate ISR link errors.
 
 ---
 
@@ -86,7 +106,7 @@ Module rules:
 - **Board:** 16 columns × 11 rows of 20×20 px cells, from y = 20 to 239. 16 × 20 = 320, 11 × 20 = 220.
 - Mine count: **28** (tunable `MINE_COUNT`). Grid size and cell size are also in `config.h`, but the code may assume they fill the screen.
 
-### 5.2 Cell storage (RAM critical)
+### 5.2 Cell storage
 One byte per cell, `uint8_t cells[176]`, packed as bit fields:
 
 | Bits | Meaning |
@@ -100,7 +120,7 @@ One byte per cell, `uint8_t cells[176]`, packed as bit fields:
 Use `uint8_t` cell indices (`idx = row * COLS + col`). Provide inline helpers (`isMine(i)`, `isRevealed(i)`, `setFlag(i)`, …).
 
 ### 5.3 Rules
-- **First reveal is always safe.** Mines are placed only after the first reveal, avoiding the chosen cell and its 8 neighbors (falls back to avoiding only the cell if the board is too small). Use `randomSeed(analogRead(A3) ^ micros())` at that moment.
+- **First reveal is always safe.** Mines are placed only after the first reveal, avoiding the chosen cell and its 8 neighbors (falls back to avoiding only the cell if the board is too small). Seed with `esp_random()` at that moment.
 - **Reveal (joystick press):** no effect on a flagged or already revealed cell. Revealing a mine is a loss. Revealing a 0 floods outward (section 9.3).
 - **Chord (optional, behind `ENABLE_CHORD` in config, default on):** pressing reveal on a revealed number whose adjacent flag count equals its number reveals all unflagged neighbors.
 - **Flag (flag button):** toggles a flag on an unrevealed cell. Flags count as a move for the timer.
@@ -121,13 +141,13 @@ BOOT → CALIBRATE → (CAL_FAIL) → READY → PLAYING → EXPLODING → LOST
 | State | Enters when | Behavior | Leaves when |
 |---|---|---|---|
 | `BOOT` | Power on | Init display, input, audio, heart. Show title for ~1.5 s (non-blocking). | Timer done → `CALIBRATE` |
-| `CALIBRATE` | After boot, or retry | Screen: "Rest a finger on the sensor". Live BPM and a 15 s progress bar. Collect beats. | 15 s elapsed: enough good beats → `READY`; else → `CAL_FAIL` |
-| `CAL_FAIL` | Not enough beats | Screen: "No pulse found. Press = retry, Flag = play with fixed timer." | Press → `CALIBRATE`; flag → `READY` in fixed-timer mode |
+| `CALIBRATE` | After boot, or retry | Screen: "Sit still and breathe normally". Live watch BPM and a 15 s progress bar. Collect watch readings. | 15 s elapsed: enough readings → `READY`; else → `CAL_FAIL` |
+| `CAL_FAIL` | Not enough readings | Screen: "No watch found. Press = retry, Flag = play with fixed timer." | Press → `CALIBRATE`; flag → `READY` in fixed-timer mode |
 | `READY` | New game | Draw an empty board and the status bar. Cursor at center. No timer yet. | First reveal → place mines, reveal, → `PLAYING` |
 | `PLAYING` | First reveal | Cursor, reveal, flag, timer. | Mine or timeout → `EXPLODING`; win → `WON` |
-| `EXPLODING` | Loss | Play track 3, run the explosion animation at the losing cell (or the cursor, on timeout), reveal all mines, mark wrong flags. | Animation done (~1.5 s) → `LOST` |
-| `LOST` | After explosion | Play track 4. Banner "BOOM" or "TOO SLOW" in the status bar. | Press → `READY` (new game, keep calibration) |
-| `WON` | All safe cells revealed | Play track 5. Banner "CLEARED" with the elapsed time. | Press → `READY` |
+| `EXPLODING` | Loss | Play sound 3, run the explosion animation at the losing cell (or the cursor, on timeout), reveal all mines, mark wrong flags. | Animation done (~1.5 s) → `LOST` |
+| `LOST` | After explosion | Play sound 4. Banner "BOOM" or "TOO SLOW" in the status bar. | Press → `READY` (new game, keep calibration) |
+| `WON` | All safe cells revealed | Play sound 5. Banner "CLEARED" with the elapsed time. | Press → `READY` |
 
 Holding **both** buttons for 2 s in `READY`, `LOST`, or `WON` reruns calibration.
 
@@ -137,17 +157,16 @@ All states are driven from `loop()`; no state may block with `delay()` except th
 
 ## 7. Heart-rate move timer
 
-### 7.1 Beat detection (`heart.cpp`)
-- `PulseSensorPlayground pulse;` with `analogInput(A2)`, `setThreshold(PULSE_THRESHOLD)` (tunable, start at 550), interrupts on.
-- In `heartUpdate()`, when `pulse.sawStartOfBeat()` is true, read `pulse.getInterBeatIntervalMs()`.
-- Reject an interbeat interval (IBI) outside **300 to 1500 ms** (40 to 200 BPM).
-- Keep a ring buffer of the last **8** good IBIs. `bpm = 60000 / average(IBIs)`.
-- Signal lost: no good beat for **3 s** → `heartValid() == false`.
+### 7.1 Watch link (`heart.cpp`)
+- The player's Garmin watch (Forerunner 265S) in **Broadcast Heart Rate** mode advertises the standard Bluetooth LE Heart Rate service (`0x180D`); each notification on Heart Rate Measurement (`0x2A37`) carries the current BPM (byte 0 bit 0 set = 16-bit value), about once per second.
+- `heartInit()` starts a FreeRTOS task pinned to **core 0** that scans, connects, subscribes, and rescans after a disconnect. Connecting blocks for seconds, so it must never run in `loop()` (core 1). The task shares the latest BPM, its time, a reading counter, and a connected flag through single-word `volatile` variables; no locks needed.
+- `WATCH_NAME` in config: connect only to a device whose name contains it (`""` = first heart-rate broadcaster).
+- A reading in `BLE_BPM_MIN`–`BLE_BPM_MAX` (40–200) is the current BPM. No averaging: the watch already smooths.
+- Signal lost: no reading for `HR_LOST_MS` (3 s), an out-of-range value, or a disconnect → `heartValid() == false`.
 
 ### 7.2 Calibration
-- 15 s window (`CAL_MS`). Need at least **10** good beats (`CAL_MIN_BEATS`).
-- `BPM_rest` = average of all good IBIs in the window, converted to BPM.
-- Store `BPM_rest` in RAM only (no EEPROM).
+- 15 s window (`CAL_MS`). Needs at least `BLE_CAL_MIN_READINGS` (10) readings.
+- `BPM_rest` = average of the readings in the window. RAM only.
 
 ### 7.3 Move time formula
 
@@ -166,47 +185,34 @@ Use `FIXED_MOVE_MS` (tunable, default **8000 ms**) when either:
 
 The status bar shows `HR --` and a different color for the timer bar while in fallback, so the player knows.
 
-### 7.5 Optional heart-rate source: Garmin watch via ESP32 (`HR_SOURCE_BLE`)
-Added after the pulse sensor proved unreliable on fingertips. Selected with `HR_SOURCE_BLE 1` in `config.h`; `0` keeps sections 7.1–7.2 exactly as written.
-
-- **Watch:** a Garmin Forerunner 265S in *Broadcast Heart Rate* mode advertises the standard Bluetooth LE Heart Rate service (`0x180D`, measurement characteristic `0x2A37`).
-- **Bridge:** `src/stages/esp32_hr_bridge.cpp` on an ESP32 DevKit V1 (`pio run -e esp32_hr`, library `h2zero/NimBLE-Arduino`). It scans, connects, subscribes, and writes `HR <bpm>\n` to GPIO17 at `HR_SERIAL_BAUD` (115200) for each watch update (~1 Hz), and `HR 0\n` once a second while disconnected. Set `WATCH_NAME` in the sketch if other watches nearby broadcast too.
-- **Uno link:** hardware `Serial` RX on **D0**. Not a second SoftwareSerial: the DFPlayer's SoftwareSerial is read at init and only one SoftwareSerial can listen at a time. `Serial.print` debug output on D1 is unaffected. Unplug the bridge from D0 while uploading to the Uno.
-- **`heart.cpp` in BLE mode:** PulseSensor Playground is not compiled (frees Timer1 and A2). `heartUpdate()` reads `Serial` without blocking into a fixed 12-byte line buffer. A reading in `BLE_BPM_MIN`–`BLE_BPM_MAX` (40–200) is the current BPM (no 8-beat average; the watch already smooths). `HR 0`, an out-of-range value, or no reading for `HR_LOST_MS` → `heartValid() == false` → fixed-timer fallback (7.4).
-- **Calibration in BLE mode:** same 15 s window; `BPM_rest` = average of the watch readings; needs at least `BLE_CAL_MIN_READINGS` (10) readings.
-- Sections 7.3 and 7.4 are unchanged.
-
 ---
 
 ## 8. Sound
 
-SD card layout (FAT32): folder `/mp3/` with files named `0001.mp3` … `0005.mp3`. Use `playMp3Folder(n)`, which plays by file name, not by copy order.
+Sounds are short tone sequences on the CYD's onboard amplifier (GPIO26 → SPEAK connector), generated with the ESP32's LEDC PWM. No SD card or MP3 files.
 
-| Track | Event |
+| Sound | Event |
 |---|---|
-| 0001 | Reveal (also chord, flood fill; one sound per action) |
-| 0002 | Flag placed or removed |
-| 0003 | Explosion (mine or timeout) |
-| 0004 | Lose jingle, played after the explosion finishes (`EXPLOSION_SOUND_MS`, tunable ~1500 ms) |
-| 0005 | Win |
+| 1 | Reveal (also chord, flood fill; one sound per action) |
+| 2 | Flag placed or removed |
+| 3 | Explosion (mine or timeout): a falling random-pitch rumble, ~1.45 s |
+| 4 | Lose jingle, played after the explosion finishes (`EXPLOSION_SOUND_MS`, ~1500 ms) |
+| 5 | Win |
 
 `audio.cpp`:
-- `SoftwareSerial dfSerial(2, 3);` (RX = 2, TX = 3), `dfSerial.begin(9600)`.
-- `dfPlayer.begin(dfSerial, /*isACK=*/false, /*doReset=*/true)`. If it returns false, set `audioOk = false` and keep running silently. The game must never hang on missing audio.
-- `dfPlayer.volume(DF_VOLUME)` with `DF_VOLUME = 20` (tunable; keep 18 to 22 while powered from the Uno 5 V).
-- The code never reads from the DFPlayer after init (no busy-pin or reply polling).
-- `audioPlay(track)` sends at once. `audioPlayAfter(track, ms)` queues one delayed track, fired by `audioUpdate()`. A new sound simply cuts off the old one.
-- Rate limit: ignore a request if the previous command was sent less than 60 ms ago, except for tracks 3, 4, 5.
+- Each sound is a `{hz, ms}` note table; `hz = 0` is a rest, `NOISE` picks a new random pitch every 12 ms. `audioUpdate()` advances notes by `millis()`; nothing blocks.
+- `audioPlay(n)` starts at once and cuts off the current sound. `audioPlayAfter(n, ms)` queues one delayed sound.
+- Rate limit: ignore a request less than `AUDIO_MIN_GAP_MS` (60 ms) after the previous one, except sounds 3, 4, 5.
+- Volume `AUDIO_VOLUME` 0–30 maps to PWM duty (`volume² × 512 / 900`, 512 = 50%).
+- Supports both ESP32 Arduino core 2.x (`ledcSetup`/`ledcAttachPin`) and 3.x (`ledcAttachChannel`/`ledcChangeFrequency`).
 
 ---
 
-## 9. Uno constraints (must follow)
+## 9. Runtime rules (must follow)
 
-### 9.1 RAM (2 KB)
+### 9.1 Memory
+- The ESP32 has plenty of RAM, but keep the board compact (`uint8_t cells[176]`) and avoid `String`/heap use in the loop so timing stays steady.
 - **No frame buffer.** Draw straight to the TFT.
-- All string literals in `Serial.print` / `tft.print` use `F("…")`. Constant tables go in `PROGMEM`.
-- No `String`, no `new`/`malloc`, no recursion.
-- Target: global variables under **1300 bytes** as reported by the compiler, leaving room for the stack. Report the number after each compile.
 
 ### 9.2 Partial redraws
 - Draw the full board once per game. After that, redraw only cells whose state changed, plus the old and new cursor cells.
@@ -223,110 +229,97 @@ SD card layout (FAT32): folder `/mp3/` with files named `0001.mp3` … `0005.mp3
 - `loop()` calls `inputUpdate()`, `heartUpdate()`, `audioUpdate()`, `gameUpdate()` every pass, all timed with `millis()`.
 - No `delay()` after `setup()`. Animations are frame steps advanced by time.
 
-### 9.5 Timers and interrupts
-- PulseSensor Playground on the Uno samples every 2 ms from a **Timer2** interrupt. So: no `tone()` and nothing else that uses Timer2. Timer0 (`millis`) and Timer1 are untouched.
-- SoftwareSerial turns interrupts off while it sends a byte (~1 ms per byte). A 10-byte DFPlayer command can delay a few pulse samples. This is acceptable; do not try to fix it, but do not send audio commands in a tight loop either (rate limit in section 8).
-- Because the DFPlayer is not read after init, SoftwareSerial receive conflicts do not matter.
+### 9.5 Cores and tasks
+- `loop()` runs on core 1. Bluetooth (NimBLE host and the `heart` task) runs on core 0.
+- Data crosses cores only through the single-word `volatile` values in `heart.cpp`.
 
 ---
 
 ## 10. Input
 
-- Joystick axes read with `analogRead`. Center ~512, dead zone ±200 (tunable `JOY_DEADZONE`). The dominant axis wins, so only one direction per step (no diagonal moves).
+- The joystick and buttons are read by the Uno and arrive over the link (section 2.3); `input.cpp` parses them on `Serial2` (RX = GPIO27). Joystick center is averaged from the first 8 link lines, so leave the stick alone at power-on. While the link is lost, no direction and no buttons.
+- Joystick axes are raw `analogRead` values from the Uno. Center ~512, dead zone ±200 (tunable `JOY_DEADZONE`). The dominant axis wins, so only one direction per step (no diagonal moves).
 - Check the axis directions on hardware; provide `JOY_INVERT_X`, `JOY_INVERT_Y`, `JOY_SWAP_XY` in config.
 - Auto-repeat: first step at once, then repeat after 350 ms, then every 120 ms while held (tunable).
 - Cursor stops at board edges (no wrap).
-- Buttons: 25 ms debounce, events fire on the press edge. Expose `inputRevealPressed()`, `inputFlagPressed()`, `inputDir()`, `inputBothHeldMs()`.
+- Buttons: 25 ms debounce, events fire on the press edge. Expose `inputRevealPressed()`, `inputFlagPressed()`, `inputDir()`, `inputBothHeldMs()`, `inputLinkOk()`.
 
 ---
 
 ## 11. Build and test in stages
 
-Compile check at every stage:
 ```
-arduino-cli compile --fqbn arduino:avr:uno Minesweeper
+pio run -e cyd                      # game build (CYD)
+pio run -e test_display -t upload   # a stage test on the CYD
+pio run -e uno_controller -t upload --upload-port <Uno port>
+pio test -e native                  # PC unit tests
+pio device monitor -b 115200        # CYD debug output over its USB
 ```
-Report flash and RAM usage. Stop after each stage so the person can upload and confirm on hardware.
+
+Stop after each stage so the person can upload and confirm on hardware.
 
 | Stage | What to build | How to verify |
 |---|---|---|
-| **0. Logic on PC** | `board.cpp` + `tests/host/board_test.cpp` | `g++ -std=c++11 -I Minesweeper tests/host/board_test.cpp Minesweeper/board.cpp -o board_test && ./board_test`. Tests: exact mine count after placement; first cell and its neighbors are mine-free; neighbor counts match a brute-force recount; flood fill on a hand-made board reveals the right set; win check; flag toggling; chord logic. Run with many seeds. |
-| **1. Display** | `display.cpp` + `tests/01_display` | Draws every cell type, all 8 numbers, flag, mine, cursor, status bar, and the explosion animation in a loop. Check colors, alignment, and that no 20 px row is cut off. |
-| **2. Input** | `input.cpp` + `tests/02_input` | Prints direction and button events to Serial at 115200 and moves a cursor on screen. Check dead zone, repeat feel, axis directions, debounce. |
-| **3. Audio** | `audio.cpp` + `tests/03_audio` | Plays tracks 1 to 5 on a button press, prints whether init worked. Raise the volume step by step and watch for Uno resets (brown-out from shared 5 V). Note the highest safe volume. |
-| **4. Heart** | `heart.cpp` + `tests/04_heart` | Prints raw signal, BPM, valid flag, and the computed `T_ms` to Serial (use Serial Plotter). Run the 15 s calibration. Tune `PULSE_THRESHOLD`. Do 20 jumping jacks and confirm T drops. Lift the finger and confirm the fallback kicks in within 3 s. |
-| **5. Full game** | `game.cpp` + `Minesweeper.ino` | Play full games: win, mine loss, timeout loss, fixed-timer mode, recalibration, restart. Confirm the display never full-redraws mid-game and the game keeps running with the DFPlayer unplugged. |
+| **0. Logic on PC** | `board.cpp`, `heart_math.h` + `test/` | `pio test -e native`. Mine count, safe first cell, neighbor counts, flood fill, win check, flags, chord, move-time formula. |
+| **1. Display** | `display.cpp` + `test_display` | Every cell type, numbers, flag, mine, cursor, status bar, explosion. Check colors (set `TFT_INVERT 1` if inverted), alignment, and that the picture is stable at `TFT_SPI_HZ` (drop to 27 MHz if not). |
+| **2. Input** | `uno_controller` on the Uno + `input.cpp` + `test_input` | Serial prints LINK UP, the joystick center, directions and button events; cursor moves on screen. Unplug the link wire and confirm LINK LOST and that the cursor stops. |
+| **3. Audio** | `audio.cpp` + `test_audio` | All five sounds play from the SPEAK connector. Pick a volume and set `AUDIO_VOLUME`. |
+| **4. Heart** | `heart.cpp` + `test_heart` | Watch connects within ~10 s; calibration succeeds; jumping jacks lower `T_ms`; stop broadcasting and the fallback starts within 3 s; start again and it reconnects. |
+| **5. Full game** | `game.cpp` + `main.cpp` | Win, mine loss, timeout loss, fixed-timer mode, recalibration, restart. No full redraws mid-game. Game keeps running with the watch off (fixed timer) and survives an Uno reset. |
 | **6. Balance** | Config only | Adjust `MINE_COUNT`, `FIXED_MOVE_MS`, slope, and floor from playtests. |
 
-Debug output: `#define DEBUG_SERIAL 1` in config enables `Serial` logging (115200) through a `DBG(x)` macro that compiles to nothing when off.
+Debug output: `#define DEBUG_SERIAL 1` enables `Serial` (CYD USB, 115200) logging through a `DBG(x)` macro.
 
 ---
 
-## 12. `config.h` contents (starting values)
+## 12. `config.h`
+
+`include/config.h` is the source of truth. Key values:
 
 ```cpp
-// Pins
-#define PIN_TFT_CS 10
-#define PIN_TFT_DC 9
-#define PIN_TFT_RST 8
-#define PIN_DF_RX 2   // Uno receives from DFPlayer TX
-#define PIN_DF_TX 3   // Uno sends to DFPlayer RX (via 1k)
+// CYD (fixed by the board)
+#define PIN_TFT_SCK 14
+#define PIN_TFT_MOSI 13
+#define PIN_TFT_MISO 12
+#define PIN_TFT_CS 15
+#define PIN_TFT_DC 2
+#define PIN_TFT_RST -1
+#define PIN_TFT_BL 21
+#define TFT_SPI_HZ 40000000UL
+#define TFT_INVERT 0
+#define PIN_SPEAKER 26
+#define PIN_LINK_RX 27
+
+// Uno controller
 #define PIN_JOY_X A0
 #define PIN_JOY_Y A1
 #define PIN_JOY_SW 4
 #define PIN_FLAG 5
-#define PIN_PULSE A2
-#define PIN_RANDOM_SEED A3  // leave unconnected
 
-// Board
-#define COLS 16
-#define ROWS 11
-#define CELL_PX 20
-#define STATUS_H 20
-#define MINE_COUNT 28
-#define ENABLE_CHORD 1
+// Link
+#define LINK_BAUD 115200
+#define LINK_PERIOD_MS 20
+#define LINK_LOST_MS 250UL
 
-// Heart timer
-#define CAL_MS 15000UL
-#define CAL_MIN_BEATS 10
-#define BEAT_AVG_N 8
-#define IBI_MIN_MS 300
-#define IBI_MAX_MS 1500
-#define HR_LOST_MS 3000UL
-#define PULSE_THRESHOLD 550
-#define T_MAX_MS 10000L
-#define T_MIN_MS 3000L
-#define T_SLOPE_MS_PER_BPM 200L
-#define FIXED_MOVE_MS 8000L
+// Watch
+#define WATCH_NAME ""
+#define BLE_CAL_MIN_READINGS 10
+#define BLE_BPM_MIN 40
+#define BLE_BPM_MAX 200
 
 // Audio
-#define DF_VOLUME 20
-#define TRK_REVEAL 1
-#define TRK_FLAG 2
-#define TRK_EXPLODE 3
-#define TRK_LOSE 4
-#define TRK_WIN 5
-#define EXPLOSION_SOUND_MS 1500UL
-
-// Input
-#define JOY_DEADZONE 200
-#define JOY_REPEAT_DELAY_MS 350
-#define JOY_REPEAT_RATE_MS 120
-#define BTN_DEBOUNCE_MS 25
-#define JOY_INVERT_X 0
-#define JOY_INVERT_Y 0
-#define JOY_SWAP_XY 0
-
-#define DEBUG_SERIAL 0
+#define AUDIO_VOLUME 20
+#define AUDIO_MIN_GAP_MS 60UL
 ```
+
+Board, heart-timer, input, and explosion constants are unchanged from the Uno version (`COLS 16`, `ROWS 11`, `MINE_COUNT 28`, `CAL_MS 15000`, `T_MAX_MS 10000`, `T_MIN_MS 3000`, `T_SLOPE_MS_PER_BPM 200`, `FIXED_MOVE_MS 8000`, `JOY_DEADZONE 200`, …).
 
 ---
 
 ## 13. Definition of done
 
-- Compiles for `arduino:avr:uno` with no warnings at default level, globals under 1300 bytes.
-- Host board tests pass.
-- All stage test sketches compile.
+- `cyd`, every `test_*` env, and `uno_controller` compile with no warnings at the default level.
+- `pio test -e native` passes.
 - A full game plays from power-on with no `delay()` in the game loop, no full-screen redraws mid-game, and correct sounds.
-- Game works with the pulse sensor unplugged (fixed timer) and with the DFPlayer unplugged (silent).
-- `README.md` covers wiring, libraries, SD card file names, build commands, and the tunables.
+- The game works with the watch off (fixed timer) and recovers when the Uno link drops and returns.
+- `README.md` covers wiring, the watch setup, build commands, and the tunables.

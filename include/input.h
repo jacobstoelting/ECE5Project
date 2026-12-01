@@ -1,4 +1,5 @@
-// Joystick and button input (spec section 10).
+// Joystick and button input (spec section 10). The joystick and flag button
+// are wired to the Uno, which streams them to the CYD over Serial2.
 // Call inputUpdate() once per loop(); the event getters then report what
 // happened during that update. Events are cleared at the start of the next
 // inputUpdate(), so read them in the same loop pass.
@@ -9,9 +10,15 @@
 
 enum Dir : uint8_t { DIR_NONE, DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT };
 
-// Sets up pins and samples the joystick's resting position as its center,
-// so leave the stick untouched at power-on.
+// Starts the Uno link on Serial2. The joystick's resting position is sampled
+// as its center from the first link lines, so leave the stick untouched at
+// power-on.
 void inputInit();
+
+// True while link lines are arriving from the Uno (one at least every
+// LINK_LOST_MS). While false, the stick reads centered and buttons up.
+bool inputLinkOk();
+uint32_t inputLinkLines();  // good lines received since boot (for tests)
 
 void inputUpdate();
 
