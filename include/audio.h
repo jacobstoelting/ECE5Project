@@ -1,12 +1,15 @@
-// Sound effects on the CYD's onboard speaker amplifier, with a non-blocking
-// one-slot delay queue (spec 8). Tracks are built-in tone sequences.
+// Sound effects (spec 8). The CYD sends "P <track>" commands over the link to
+// the Uno, which plays /mp3/<track>.mp3 on the DFPlayer Mini. Includes a
+// non-blocking one-slot delay queue.
 #ifndef AUDIO_H
 #define AUDIO_H
 
 #include <stdint.h>
 
-// Sets up the PWM output on PIN_SPEAKER. Always returns true.
+// Starts the link (same as inputInit(); either order works). Returns true.
 bool audioInit();
+
+// True while the Uno reports its DFPlayer and SD card are working.
 bool audioOk();
 
 // Plays sound <track> (TRK_* in config.h) now, cutting off whatever is playing. Requests
@@ -23,8 +26,8 @@ void audioCancelQueued();
 // Call every loop(): fires the queued track when its time comes.
 void audioUpdate();
 
-// Changes the volume (0-30) at runtime; used by the stage 3 test.
-// 0 = silent.
+// Changes the DFPlayer volume (0-30) at runtime; used by the stage 3 test.
+// The Uno starts at AUDIO_VOLUME after each reset.
 void audioSetVolume(uint8_t volume);
 
 #endif

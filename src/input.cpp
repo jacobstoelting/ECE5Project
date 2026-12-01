@@ -5,8 +5,9 @@
 #include "config.h"
 
 // The joystick and flag button are wired to the Uno, which streams their raw
-// state to the CYD as "S <x> <y> <reveal> <flag>\n" lines on Serial2
+// state to the CYD as "S <x> <y> <reveal> <flag> <audio>\n" lines on Serial2
 // (PIN_LINK_RX). Everything else (dead zone, repeat, debounce) runs here.
+// Serial2's TX (PIN_LINK_TX) carries sound commands back; see audio.cpp.
 
 struct Button {
   bool rawDown;       // last raw reading
@@ -23,7 +24,7 @@ static int16_t rawX = 512, rawY = 512;
 
 // Latest link values (already swapped/inverted) and when they arrived.
 static int16_t linkX = 512, linkY = 512;
-static bool linkReveal, linkFlag;
+static bool linkReveal, linkFlag, linkAudio;
 static uint32_t lastLine;
 static bool everLinked;
 static uint32_t lineCount;
@@ -33,7 +34,9 @@ static uint32_t lineCount;
 static uint8_t centerN;
 static int32_t centerSumX, centerSumY;
 
-static char line[24];
+static bool linkStarted;
+
+static char line[28];
 static uint8_t lineLen;
 static bool lineOverflow;
 
@@ -76,8 +79,15 @@ static bool parseNumbers(const char *p, int16_t *out, uint8_t n) {
 static void parseLine(uint32_t now) {
   line[lineLen] = '\0';
   if (line[0] != 'S') return;  // ignore anything else (Uno boot noise)
-  int16_t v[4];
-  if (!parseNumbers(line + 1, v, 4)) return;
+  // 5 fields; also accept the older 4-field line (no audio flag).
+  int16_t v[5];
+  if (parseNumbers(line + 1, v, 5)) {
+    linkAudio = v[4] != 0;
+  } else if (parseNumbers(line + 1, v, 4)) {
+    linkAudio = false;
+  } else {
+    return;
+  }
   int16_t x = v[0], y = v[1];
   applyAxes(x, y);
   linkX = x;
@@ -139,8 +149,12 @@ static Dir dominantDir(int16_t x, int16_t y) {
 }
 
 void inputInit() {
-  Serial2.begin(LINK_BAUD, SERIAL_8N1, PIN_LINK_RX, -1);  // receive only
+  if (linkStarted) return;  // audioInit() may have started it already
+  linkStarted = true;
+  Serial2.begin(LINK_BAUD, SERIAL_8N1, PIN_LINK_RX, PIN_LINK_TX);
 }
+
+bool inputLinkAudioOk() { return inputLinkOk() && linkAudio; }
 
 bool inputLinkOk() {
   return everLinked && millis() - lastLine < LINK_LOST_MS;
