@@ -25,8 +25,8 @@
 // ---- Uno controller pins ----
 #define PIN_JOY_X A0
 #define PIN_JOY_Y A1
-#define PIN_JOY_SW 4
-#define PIN_FLAG 5
+#define PIN_JOY_SW 5
+#define PIN_FLAG 4
 #define PIN_DF_RX 2      // Uno receives from DFPlayer TX
 #define PIN_DF_TX 3      // Uno -> 1 kOhm -> DFPlayer RX
 
@@ -67,7 +67,7 @@
 #define BLE_BPM_MAX 200
 
 // Audio: DFPlayer Mini on the Uno, files /mp3/0001.mp3 ... 0005.mp3 on its SD card.
-#define AUDIO_VOLUME 20       // DFPlayer volume, 0-30 (the Uno sets it at startup)
+#define AUDIO_VOLUME 17       // DFPlayer volume, 0-30 (the Uno sets it at startup)
 #define AUDIO_MIN_GAP_MS 60UL // drop non-critical sounds sent closer together than this
 #define TRK_REVEAL 1
 #define TRK_FLAG 2

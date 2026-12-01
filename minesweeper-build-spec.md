@@ -38,8 +38,8 @@ Two boards:
 
 | Part | Uno pins | Notes |
 |---|---|---|
-| Analog joystick | X **A0**, Y **A1**, press **4** | Powered from the Uno 5 V; press is active-low (`INPUT_PULLUP`) |
-| Flag push button | **5** | To GND, active-low (`INPUT_PULLUP`) |
+| Analog joystick | X **A0**, Y **A1**, press **5** | Powered from the Uno 5 V; press is active-low (`INPUT_PULLUP`) |
+| Flag push button | **4** | To GND, active-low (`INPUT_PULLUP`) |
 | Link to CYD | **D1 (TX)** | D1 → 1 kΩ → CYD GPIO27, with 2 kΩ from GPIO27 to GND (5 V → 3.3 V). Uno GND → CYD GND |
 | Link from CYD | **D0 (RX)** | CYD GPIO22 → D0 directly. **Unplug before uploading to the Uno** (D0 is also its USB receive line) |
 | DFPlayer Mini | TX → **D2**, **D3** → 1 kΩ → RX | `SoftwareSerial` 9600. VCC/GND from Uno 5V/GND with 470 µF at the module. Speaker on SPK_1/SPK_2 |
@@ -306,8 +306,8 @@ Debug output: `#define DEBUG_SERIAL 1` enables `Serial` (CYD USB, 115200) loggin
 // Uno controller
 #define PIN_JOY_X A0
 #define PIN_JOY_Y A1
-#define PIN_JOY_SW 4
-#define PIN_FLAG 5
+#define PIN_JOY_SW 5
+#define PIN_FLAG 4
 #define PIN_DF_RX 2
 #define PIN_DF_TX 3
 
@@ -323,7 +323,7 @@ Debug output: `#define DEBUG_SERIAL 1` enables `Serial` (CYD USB, 115200) loggin
 #define BLE_BPM_MAX 200
 
 // Audio
-#define AUDIO_VOLUME 20
+#define AUDIO_VOLUME 17
 #define AUDIO_MIN_GAP_MS 60UL
 ```
 

@@ -15,8 +15,8 @@ Full design: [`minesweeper-build-spec.md`](minesweeper-build-spec.md).
 
 | From | To | Notes |
 |---|---|---|
-| Joystick VRx / VRy / SW | Uno **A0** / **A1** / **D4** | Joystick +5V → Uno 5V, GND → Uno GND |
-| Flag button | Uno **D5** ↔ GND | No resistor (internal pull-up) |
+| Joystick VRx / VRy / SW | Uno **A0** / **A1** / **D5** | Joystick +5V → Uno 5V, GND → Uno GND |
+| Flag button | Uno **D4** ↔ GND | No resistor (internal pull-up) |
 | Uno **D1 (TX)** | 1 kΩ → CYD **GPIO27** (CN1) | 2 kΩ from GPIO27 to GND, so the 5 V signal arrives as 3.3 V |
 | CYD **GPIO22** (CN1) | Uno **D0 (RX)** | Direct. Sound commands. **Pull it out before uploading to the Uno** |
 | Uno **GND** | CYD **GND** (CN1) | Required |
