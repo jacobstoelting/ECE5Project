@@ -33,75 +33,86 @@ ul{padding-left:20px}li{margin:3px 0}
 </head>
 <body><main>
 <h1>Minesweeper wiring map</h1>
-<p class="sub">ESP32-2432S028R (CYD) runs the game and screen · Arduino Uno reads the joystick and flag button · Garmin watch over Bluetooth. Matches the pin map in the build spec (updated 2026-12-01). Tick each wire as you place it; ticks stay in your browser.</p>
+<p class="sub">ESP32-2432S028R (CYD) runs the game and screen · Arduino Uno reads the joystick and flag button and plays the sounds on a DFPlayer Mini · Garmin watch over Bluetooth. Updated 2026-12-01 (DFPlayer back on the Uno, no soldering). Tick each wire as you place it; ticks stay in your browser.</p>
 
-<div class="warn"><b>Before you start:</b> unplug both USB cables while wiring. The two boards must share a ground. Never connect an Uno pin straight to a CYD pin: the Uno&rsquo;s 5 V signal goes through the 1 kΩ / 2 kΩ divider in section 3.</div>
-<div class="note"><b>What&rsquo;s gone:</b> the separate ILI9341 screen, the 74VHC86 level shifter and resistor-divider screen wiring, the DFPlayer Mini and its SD card, the pulse sensor, and the ESP32 DevKit heart-rate bridge. The CYD has the screen and Bluetooth built in. Nothing is soldered to the CYD.</div>
+<div class="warn"><b>Before you start:</b> unplug both USB cables while wiring. The two boards must share a ground. The Uno&rsquo;s 5 V signal into the CYD goes through the 1 kΩ / 2 kΩ divider in section 3; the CYD&rsquo;s 3.3 V signal into the Uno needs no resistor.</div>
+<div class="warn"><b>Uploading to the Uno:</b> pull the jumper on <b>Uno D0</b> (the wire from CYD IO22) before every Uno upload, and put it back after. D0 is also the Uno&rsquo;s USB receive line, so the upload fails with it plugged in. Uploads to the CYD don&rsquo;t need anything unplugged.</div>
+<div class="note"><b>What&rsquo;s gone:</b> the separate ILI9341 screen, the 74VHC86 level shifter, the pulse sensor, and the ESP32 DevKit heart-rate bridge. The CYD has the screen and Bluetooth built in. The CYD&rsquo;s own SPEAK connector and microSD slot are <b>not used</b>: sounds come from the DFPlayer. Nothing is soldered.</div>
 <div class="note"><b>Board version:</b> these pins are for the CYD with <b>one micro-USB port</b> (ILI9341 screen). The version with both micro-USB and USB-C uses a different screen chip and needs a code change.</div>
 
 <h2>1. Overview</h2>
-<figure><svg viewBox="0 0 1000 500" role="img" aria-label="Block diagram: the joystick and flag button connect to the Arduino Uno. The Uno's D1 pin feeds the CYD's GPIO27 through a 1k and 2k resistor divider, and the grounds are joined. The speaker plugs into the CYD's SPEAK connector. The Garmin watch talks to the CYD over Bluetooth. A power bank feeds both boards over USB.">
+<figure><svg viewBox="0 0 1000 520" role="img" aria-label="Block diagram: the joystick and flag button connect to the Arduino Uno. The Uno's D1 pin feeds the CYD's IO27 through a 1k and 2k resistor divider. The CYD's IO22 goes straight to the Uno's D0. Grounds are joined. The DFPlayer Mini hangs off Uno D2 and D3 and drives the speaker. The Garmin watch talks to the CYD over Bluetooth. A power bank feeds both boards over USB.">
 <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
 <g font-size="14" fill="currentColor" font-family="system-ui,sans-serif">
 <g fill="none" stroke="currentColor" stroke-width="1.5">
-<rect x="40" y="60" width="200" height="90" rx="6"/>
-<rect x="40" y="200" width="200" height="60" rx="30"/>
-<rect x="320" y="90" width="230" height="200" rx="8"/>
-<rect x="640" y="60" width="320" height="260" rx="8"/>
-<rect x="380" y="400" width="200" height="70" rx="6"/>
-<rect x="810" y="400" width="150" height="70" rx="6"/>
-<rect x="650" y="400" width="120" height="70" rx="35"/>
+<rect x="20" y="50" width="190" height="80" rx="6"/>
+<rect x="20" y="170" width="190" height="56" rx="28"/>
+<rect x="300" y="60" width="250" height="230" rx="8"/>
+<rect x="660" y="60" width="320" height="250" rx="8"/>
+<rect x="300" y="360" width="250" height="110" rx="6"/>
+<rect x="20" y="380" width="180" height="70" rx="6"/>
+<rect x="660" y="400" width="170" height="70" rx="6"/>
+<rect x="860" y="400" width="120" height="70" rx="35"/>
 </g>
-<text x="140" y="98" text-anchor="middle" font-weight="700">Joystick</text>
-<text x="140" y="122" text-anchor="middle" fill="var(--mut)">VRx · VRy · SW · 5V · GND</text>
-<text x="140" y="236" text-anchor="middle" font-weight="700">Flag button</text>
-<text x="435" y="122" text-anchor="middle" font-weight="700" font-size="16">Arduino Uno</text>
-<text x="435" y="144" text-anchor="middle" fill="var(--mut)">input controller</text>
-<text x="435" y="180" text-anchor="middle">A0 · A1 · D4 · D5</text>
-<text x="435" y="206" text-anchor="middle">D1 (TX) → link</text>
-<text x="435" y="232" text-anchor="middle">5V · GND</text>
-<text x="800" y="92" text-anchor="middle" font-weight="700" font-size="16">ESP32-2432S028R (CYD)</text>
-<text x="800" y="114" text-anchor="middle" fill="var(--mut)">game · Bluetooth · speaker amp</text>
-<rect x="690" y="128" width="220" height="110" rx="4" fill="none" stroke="var(--mut)" stroke-dasharray="4 3"/>
-<text x="800" y="188" text-anchor="middle" fill="var(--mut)">2.8" screen (built in)</text>
-<text x="800" y="268" text-anchor="middle">CN1: GND · IO22 · IO27 · 3.3V</text>
-<text x="800" y="294" text-anchor="middle">SPEAK connector</text>
-<text x="480" y="432" text-anchor="middle" font-weight="700">Power bank</text>
-<text x="480" y="454" text-anchor="middle" fill="var(--mut)">2 USB outputs</text>
-<text x="885" y="440" text-anchor="middle" font-weight="700">8 Ω speaker</text>
-<text x="710" y="432" text-anchor="middle" font-weight="700">Garmin</text>
-<text x="710" y="452" text-anchor="middle" fill="var(--mut)">watch</text>
+<text x="115" y="86" text-anchor="middle" font-weight="700">Joystick</text>
+<text x="115" y="108" text-anchor="middle" fill="var(--mut)">VRx · VRy · SW · 5V · GND</text>
+<text x="115" y="204" text-anchor="middle" font-weight="700">Flag button</text>
+<text x="425" y="92" text-anchor="middle" font-weight="700" font-size="16">Arduino Uno</text>
+<text x="425" y="114" text-anchor="middle" fill="var(--mut)">controls + sound</text>
+<text x="425" y="148" text-anchor="middle">A0 · A1 · D4 · D5</text>
+<text x="425" y="174" text-anchor="middle">D1 (TX) → CYD</text>
+<text x="425" y="198" text-anchor="middle">D0 (RX) ← CYD</text>
+<text x="425" y="222" text-anchor="middle">D2 · D3 → DFPlayer</text>
+<text x="425" y="246" text-anchor="middle">5V · GND</text>
+<text x="820" y="92" text-anchor="middle" font-weight="700" font-size="16">ESP32-2432S028R (CYD)</text>
+<text x="820" y="114" text-anchor="middle" fill="var(--mut)">game · screen · Bluetooth</text>
+<rect x="710" y="128" width="220" height="100" rx="4" fill="none" stroke="var(--mut)" stroke-dasharray="4 3"/>
+<text x="820" y="183" text-anchor="middle" fill="var(--mut)">2.8" screen (built in)</text>
+<text x="820" y="262" text-anchor="middle">CN1: GND · IO22 · IO27 · 3.3V</text>
+<text x="820" y="288" text-anchor="middle" fill="var(--mut)">SPEAK, microSD: unused</text>
+<text x="425" y="396" text-anchor="middle" font-weight="700" font-size="16">DFPlayer Mini</text>
+<text x="425" y="420" text-anchor="middle" fill="var(--mut)">microSD with /mp3/0001–0005</text>
+<text x="425" y="446" text-anchor="middle">SPK1 · SPK2</text>
+<text x="110" y="412" text-anchor="middle" font-weight="700">8 Ω speaker</text>
+<text x="110" y="434" text-anchor="middle" fill="var(--mut)">on SPK1 / SPK2</text>
+<text x="745" y="432" text-anchor="middle" font-weight="700">Power bank</text>
+<text x="745" y="454" text-anchor="middle" fill="var(--mut)">2 USB outputs</text>
+<text x="920" y="432" text-anchor="middle" font-weight="700">Garmin</text>
+<text x="920" y="452" text-anchor="middle" fill="var(--mut)">watch</text>
 <g stroke="var(--sig)" stroke-width="2" fill="none">
-<path d="M240 105H320" marker-end="url(#ar)"/>
-<path d="M240 230H280V215H320" marker-end="url(#ar)"/>
-<path d="M550 205H640" marker-end="url(#ar)"/>
-<path d="M885 320V400"/>
+<path d="M210 90H300" marker-end="url(#ar)"/>
+<path d="M210 198H300" marker-end="url(#ar)"/>
+<path d="M550 170H660" marker-end="url(#ar)"/>
+<path d="M660 200H550" marker-end="url(#ar)"/>
+<path d="M425 290V360" marker-end="url(#ar)"/>
+<path d="M300 420H200" marker-end="url(#ar)"/>
 </g>
-<text x="595" y="196" text-anchor="middle" font-size="12" fill="var(--sig)">1k / 2k</text>
-<text x="595" y="226" text-anchor="middle" font-size="12" fill="var(--mut)">+ GND</text>
-<g stroke="var(--acc)" stroke-width="2" fill="none" stroke-dasharray="6 4"><path d="M710 400V320"/></g>
-<text x="718" y="362" font-size="12" fill="var(--acc)">Bluetooth</text>
+<text x="605" y="162" text-anchor="middle" font-size="12" fill="var(--sig)">1k / 2k</text>
+<text x="605" y="218" text-anchor="middle" font-size="12" fill="var(--sig)">direct</text>
+<text x="605" y="236" text-anchor="middle" font-size="12" fill="var(--mut)">+ GND</text>
+<g stroke="var(--acc)" stroke-width="2" fill="none" stroke-dasharray="6 4"><path d="M920 400V310"/></g>
+<text x="928" y="360" font-size="12" fill="var(--acc)">Bluetooth</text>
 <g stroke="var(--p5)" stroke-width="2" fill="none">
-<path d="M435 400V290" marker-end="url(#ar)"/>
-<path d="M530 400V360H660V320" marker-end="url(#ar)"/>
+<path d="M690 400V340H500V290" marker-end="url(#ar)"/>
+<path d="M790 400V310" marker-end="url(#ar)"/>
 </g>
-<text x="400" y="350" font-size="12" fill="var(--p5)">USB</text>
-<text x="575" y="352" font-size="12" fill="var(--p5)">USB</text>
+<text x="508" y="334" font-size="12" fill="var(--p5)">USB</text>
+<text x="798" y="360" font-size="12" fill="var(--p5)">USB</text>
 </g></svg>
-<figcaption>Signals in blue, power in red, Bluetooth dashed. Only one signal wire (plus ground) runs between the boards.</figcaption></figure>
+<figcaption>Signals in blue, power in red, Bluetooth dashed. Two signal wires (plus ground) run between the boards: controls go Uno → CYD, sound commands go CYD → Uno.</figcaption></figure>
 
 <h2>2. Power <span class="prog" data-g="pw"></span></h2>
 <table data-g="pw"><tr><th></th><th>From</th><th>To</th><th>Notes</th></tr>
 <tr><td class="ck"><input type="checkbox"></td><td>Power bank USB 1</td><td><span class="w r5"></span><b>CYD micro-USB</b></td><td>Same port you upload through.</td></tr>
 <tr><td class="ck"><input type="checkbox"></td><td>Power bank USB 2</td><td><span class="w r5"></span><b>Uno USB</b></td><td>A two-port bank, or a USB splitter cable.</td></tr>
-<tr><td class="ck"><input type="checkbox"></td><td>Uno <b>5V</b></td><td><span class="w r5"></span>Breadboard <b>5V rail</b></td><td>Feeds the joystick only.</td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td>Uno <b>5V</b></td><td><span class="w r5"></span>Breadboard <b>5V rail</b></td><td>Feeds the joystick and the DFPlayer.</td></tr>
 <tr><td class="ck"><input type="checkbox"></td><td>Uno <b>GND</b></td><td><span class="w rg"></span>Breadboard <b>GND rail</b></td><td></td></tr>
-<tr><td class="ck"><input type="checkbox"></td><td><i>Optional:</i> 470 µF capacitor</td><td><span class="w r5"></span>CYD <b>P1</b> connector: <b>+</b> leg → <b>VIN</b>, stripe (−) leg → <b>GND</b></td><td>Only if the CYD resets or the screen flickers when loud sounds play. Use the 4-pin cable in P1, leave its TX and RX wires unconnected, and get the polarity right: a reversed electrolytic can pop.</td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td>470 µF capacitor</td><td><span class="w r5"></span><b>+</b> leg → 5V rail, stripe (−) leg → GND rail, right next to the DFPlayer</td><td>Smooths the dips when the speaker is loud, so the Uno doesn&rsquo;t reset. Get the polarity right: a reversed electrolytic can pop.</td></tr>
 </table>
 
-<h2>3. Uno → CYD link <span class="prog" data-g="lk"></span></h2>
+<h2>3. Links between the boards <span class="prog" data-g="lk"></span></h2>
 <p>The CYD ships with small 4-pin cables (JST 1.25 mm to jumper pins). Plug one into <b>CN1</b> and read the pin names printed next to the connector (<code>GND</code>, <code>IO22</code>, <code>IO27</code>, <code>3.3V</code>); wire colors vary between cables.</p>
-<figure><svg style="max-width:520px" viewBox="0 0 640 220" role="img" aria-label="Resistor divider: Uno D1 goes through a 1 kilo-ohm resistor to a junction. The junction connects to CYD GPIO27 and, through a 2 kilo-ohm resistor, to ground.">
+<figure><svg style="max-width:560px" viewBox="0 0 640 300" role="img" aria-label="Uno D1 goes through a 1 kilo-ohm resistor to a junction. The junction connects to CYD IO27 and, through a 2 kilo-ohm resistor, to ground. Separately, CYD IO22 connects straight to Uno D0.">
 <g font-size="14" fill="currentColor" font-family="system-ui,sans-serif" stroke-width="2">
 <text x="20" y="75">Uno D1 (TX)</text>
 <path d="M120 70H190" stroke="var(--sig)" fill="none"/>
@@ -117,14 +128,19 @@ ul{padding-left:20px}li{margin:3px 0}
 <path d="M320 195H360M327 202H353M334 209H346" stroke="currentColor"/>
 <text x="380" y="205">GND (Uno and CYD, joined)</text>
 <text x="20" y="130" fill="var(--mut)" font-size="13">5 V × 2k / (1k + 2k) ≈ 3.3 V</text>
+<text x="20" y="265">Uno D0 (RX)</text>
+<path d="M420 260H120" stroke="var(--sig)" fill="none" marker-end="url(#ar)"/>
+<text x="430" y="265">CYD IO22 (CN1)</text>
+<text x="270" y="250" text-anchor="middle" fill="var(--mut)" font-size="13">plain jumper, no resistor</text>
 </g></svg>
-<figcaption>Build the divider on the breadboard. Swapping the two resistors would send only 1.7 V, too low to read reliably.</figcaption></figure>
+<figcaption>Build the divider on the breadboard. Swapping the two resistors would send only 1.7 V, too low to read reliably. The IO22 → D0 wire needs nothing: 3.3 V is enough for the Uno to read as high.</figcaption></figure>
 <table data-g="lk"><tr><th></th><th>From</th><th>To</th><th>Notes</th></tr>
 <tr><td class="ck"><input type="checkbox"></td><td>Uno <b>D1 (TX)</b></td><td><span class="w rs"></span>1 kΩ resistor, one end</td><td>The other end of the 1 kΩ is the junction.</td></tr>
-<tr><td class="ck"><input type="checkbox"></td><td>Junction</td><td><span class="w rs"></span><b>CN1 IO27</b></td><td>The CYD reads the link here.</td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td>Junction</td><td><span class="w rs"></span><b>CN1 IO27</b></td><td>The CYD reads the controls here.</td></tr>
 <tr><td class="ck"><input type="checkbox"></td><td>Junction</td><td><span class="w rg"></span>2 kΩ resistor → <b>GND rail</b></td><td></td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td><b>CN1 IO22</b></td><td><span class="w rs"></span><b>Uno D0 (RX)</b></td><td>Sound commands. Pull this one out before uploading to the Uno.</td></tr>
 <tr><td class="ck"><input type="checkbox"></td><td><b>CN1 GND</b></td><td><span class="w rg"></span>Breadboard <b>GND rail</b></td><td>Joins the two boards&rsquo; grounds. Required.</td></tr>
-<tr><td class="ck"><input type="checkbox"></td><td>CN1 <b>IO22</b> and <b>3.3V</b></td><td><span class="w rg"></span>Nothing</td><td>Leave unconnected (tape the ends).</td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td>CN1 <b>3.3V</b></td><td><span class="w rg"></span>Nothing</td><td>Leave unconnected (tape the end).</td></tr>
 </table>
 
 <h2>4. Controls (on the Uno) <span class="prog" data-g="in"></span></h2>
@@ -139,34 +155,56 @@ ul{padding-left:20px}li{margin:3px 0}
 <tr><td class="ck"><input type="checkbox"></td><td>Flag button, diagonal leg</td><td><span class="w rg"></span>GND rail</td><td>No resistor.</td></tr>
 </table>
 
-<h2>5. Speaker <span class="prog" data-g="sp"></span></h2>
-<table data-g="sp"><tr><th></th><th>From</th><th>To</th><th>Notes</th></tr>
-<tr><td class="ck"><input type="checkbox"></td><td>8 Ω speaker</td><td><span class="w ra"></span>CYD <b>SPEAK</b> connector (2-pin, JST 1.25 mm)</td><td>The connector is smaller than the speaker&rsquo;s JST-PH plug. Use the 2-pin cable that came with the CYD and join it to the speaker leads with a lever connector, screw terminal, or the breadboard. Polarity doesn&rsquo;t matter.</td></tr>
+<h2>5. DFPlayer Mini and speaker (on the Uno) <span class="prog" data-g="df"></span></h2>
+<p>Seat the DFPlayer across the breadboard&rsquo;s middle gap. Check the pin names printed on the back: one side runs, in order, <b>VCC, RX, TX, DAC_R, DAC_L, SPK_1, GND, SPK_2</b>.</p>
+<table data-g="df"><tr><th></th><th>DFPlayer pin</th><th>Goes to</th><th>Notes</th></tr>
+<tr><td class="ck"><input type="checkbox"></td><td><b>VCC</b> (pin 1)</td><td><span class="w r5"></span>5V rail</td><td>Put the 470 µF from section 2 right here.</td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td><b>GND</b> (pin 7)</td><td><span class="w rg"></span>GND rail</td><td></td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td><b>RX</b> (pin 2)</td><td><span class="w rs"></span>1 kΩ resistor → <b>Uno D3</b></td><td>The 1 kΩ cuts the hiss from the Uno&rsquo;s 5 V signal. Use a second 1 kΩ, not one from section 3.</td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td><b>TX</b> (pin 3)</td><td><span class="w rs"></span><b>Uno D2</b></td><td>Direct. Lets the Uno check that the SD card is there.</td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td><b>SPK_1</b> (pin 6)</td><td><span class="w ra"></span>Speaker lead 1</td><td>Jumper wires into the speaker&rsquo;s plug, or into the breadboard next to the speaker leads. Polarity doesn&rsquo;t matter.</td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td><b>SPK_2</b> (pin 8)</td><td><span class="w ra"></span>Speaker lead 2</td><td>Never connect a speaker lead to GND: SPK_1/SPK_2 is a bridged output.</td></tr>
 </table>
+
+<h3>Sound files on the DFPlayer&rsquo;s microSD</h3>
+<p>Format the card FAT32 (32 GB or smaller). Make a folder named <code>mp3</code> at the top of the card and copy in these five files, named exactly like this:</p>
+<table>
+<tr><th>File</th><th>Plays when</th></tr>
+<tr><td><code>/mp3/0001.mp3</code></td><td>A square is revealed</td></tr>
+<tr><td><code>/mp3/0002.mp3</code></td><td>A flag is placed or removed</td></tr>
+<tr><td><code>/mp3/0003.mp3</code></td><td>A mine explodes</td></tr>
+<tr><td><code>/mp3/0004.mp3</code></td><td>You lose (after the explosion, or the move timer runs out)</td></tr>
+<tr><td><code>/mp3/0005.mp3</code></td><td>You win</td></tr>
+</table>
+<p>Keep the reveal and flag sounds short (under half a second).</p>
 
 <h2>6. Pin summary</h2>
 <table>
 <tr><th>Uno pin</th><th>Connects to</th><th>CYD pin</th><th>Connects to</th></tr>
-<tr><td>A0 / A1</td><td>Joystick VRx / VRy</td><td>IO27 (CN1)</td><td>Link from Uno D1 via divider</td></tr>
-<tr><td>D4</td><td>Joystick SW</td><td>GND (CN1)</td><td>Uno GND</td></tr>
-<tr><td>D5</td><td>Flag button</td><td>SPEAK</td><td>8 Ω speaker</td></tr>
-<tr><td>D1 (TX)</td><td>1 kΩ → CYD IO27</td><td>IO22, IO35</td><td>Free (spare)</td></tr>
-<tr><td>5V / GND</td><td>Joystick, breadboard rails</td><td>Screen</td><td>Built in, no wiring</td></tr>
-<tr><td>Free</td><td>D0, D2, D3, D6–D13, A2–A5</td><td></td><td></td></tr>
+<tr><td>A0 / A1</td><td>Joystick VRx / VRy</td><td>IO27 (CN1)</td><td>Uno D1 via divider</td></tr>
+<tr><td>D4</td><td>Joystick SW</td><td>IO22 (CN1)</td><td>Uno D0</td></tr>
+<tr><td>D5</td><td>Flag button</td><td>GND (CN1)</td><td>Uno GND</td></tr>
+<tr><td>D1 (TX)</td><td>1 kΩ → CYD IO27</td><td>3.3V (CN1)</td><td>Not connected</td></tr>
+<tr><td>D0 (RX)</td><td>CYD IO22 (unplug to upload)</td><td>SPEAK, microSD</td><td>Not used</td></tr>
+<tr><td>D2</td><td>DFPlayer TX</td><td>Screen</td><td>Built in, no wiring</td></tr>
+<tr><td>D3</td><td>1 kΩ → DFPlayer RX</td><td></td><td></td></tr>
+<tr><td>5V / GND</td><td>Joystick, DFPlayer, rails</td><td></td><td></td></tr>
+<tr><td>Free</td><td>D6–D13, A2–A5</td><td></td><td></td></tr>
 </table>
 
 <h2>7. Check before powering on</h2>
 <ul>
-<li>The 1 kΩ is on the Uno side and the 2 kΩ goes to ground. Nothing else from the Uno touches the CYD.</li>
+<li>The 1 kΩ is on the Uno side of the D1 → IO27 divider and the 2 kΩ goes to ground.</li>
 <li>CN1 GND is joined to the Uno&rsquo;s GND.</li>
-<li>Upload <code>uno_controller</code> to the Uno and the game (or <code>test_input</code>) to the CYD. Both uploads work with the link wired.</li>
+<li>The 470 µF stripe faces the GND rail. The speaker is on SPK_1 and SPK_2 only.</li>
+<li>Pull the D0 jumper, upload <code>uno_controller</code> to the Uno, then plug D0 back in. Upload the game (or a test) to the CYD.</li>
 <li>Open the CYD&rsquo;s serial monitor at 115200: <code>test_input</code> prints <b>LINK UP</b> and the joystick center. Leave the stick alone until then.</li>
 <li>Turn on <b>Broadcast Heart Rate</b> on the watch before the calibration screen.</li>
 </ul>
 </main>
 <script>
 (function(){
-  var KEY='msw-wiring-cyd-v1',st={};
+  var KEY='msw-wiring-cyd-v2',st={};
   try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
   function upd(){document.querySelectorAll('table[data-g]').forEach(function(t){
     var g=t.dataset.g,b=t.querySelectorAll('input'),n=0;b.forEach(function(x){if(x.checked)n++});
