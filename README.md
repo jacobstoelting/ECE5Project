@@ -61,3 +61,6 @@ If the picture glitches, lower `TFT_SPI_HZ` to `27000000`.
 3. If several watches nearby are broadcasting, set `WATCH_NAME` in `include/config.h` to part of your watch's name.
 
 Without the watch the game uses the fixed move timer (`FIXED_MOVE_MS`).
+
+POSTER:
+https://canva.link/fm8oy3uwu0kmlhi 
