@@ -2,7 +2,9 @@
 
 > **For Claude Code.** This is a PlatformIO project (`platformio.ini` at the root, code in `src/` and `include/`). Follow the module layout, the pin map, and the rules below. Build and verify in the stages of section 11, and stop after each stage so the hardware can be tested. Where this spec says "tunable", put the value in `include/config.h`.
 >
-> **Changed 2026-12-01:** the game moved from an Uno driving a separate ILI9341 to the **ESP32-2432S028R** ("CYD": ESP32 with a built-in 2.8" screen and speaker amplifier). The Uno stays as the joystick/flag-button controller. The 74VHC86 level shifter, the resistor-divider screen wiring, the DFPlayer Mini, the pulse sensor, and the separate ESP32 DevKit heart-rate bridge are all retired.
+> **Changed 2026-12-01:** the game moved from an Uno driving a separate ILI9341 to the **ESP32-2432S028R** ("CYD": ESP32 with a built-in 2.8" screen and speaker amplifier). The Uno stays as the joystick/flag-button controller. The 74VHC86 level shifter, the resistor-divider screen wiring, the pulse sensor, and the separate ESP32 DevKit heart-rate bridge are all retired.
+>
+> **Changed again 2026-12-01:** sound moved back to a **DFPlayer Mini on the Uno** (the CYD's SPEAK connector needs a cable we don't have; no soldering). The CYD sends sound commands to the Uno over a second link wire (CYD IO22 → Uno D0). The CYD's SPEAK connector and microSD slot are unused.
 
 ---
 
@@ -23,11 +25,12 @@ Two boards:
 | Function | ESP32 GPIO | Notes |
 |---|---|---|
 | Screen ILI9341 320×240, HSPI | SCK **14**, MOSI **13**, MISO **12**, CS **15**, DC **2**, RST none (`-1`), backlight **21** (HIGH = on) | Built in, 3.3 V, no level shifting |
-| Speaker | **26** | Onboard amplifier → 2-pin **SPEAK** connector (JST 1.25 mm). The 8 Ω speaker plugs in here |
 | Uno link RX | **27** | On the **CN1** connector (GND, IO22, IO27, 3.3V) |
+| Uno link TX | **22** | On **CN1**; straight to Uno D0 (3.3 V reads as high on the Uno) |
+| Speaker amp (26), SPEAK connector | 26 | Not used (sound is on the Uno's DFPlayer) |
 | Touch (XPT2046) | 25, 32, 39, 33, 36 | Not used |
 | SD slot, RGB LED, light sensor | 5/18/19/23, 4/16/17, 34 | Not used |
-| Spare | 22 (CN1/P3), 35 (P3, input only) | Free for later |
+| Spare | 35 (P3, input only) | Free for later |
 
 **Board version:** this spec assumes the single micro-USB version, which has an ILI9341. The two-port (micro-USB + USB-C) version uses an ST7789 and needs a different driver.
 
@@ -38,16 +41,27 @@ Two boards:
 | Analog joystick | X **A0**, Y **A1**, press **4** | Powered from the Uno 5 V; press is active-low (`INPUT_PULLUP`) |
 | Flag push button | **5** | To GND, active-low (`INPUT_PULLUP`) |
 | Link to CYD | **D1 (TX)** | D1 → 1 kΩ → CYD GPIO27, with 2 kΩ from GPIO27 to GND (5 V → 3.3 V). Uno GND → CYD GND |
+| Link from CYD | **D0 (RX)** | CYD GPIO22 → D0 directly. **Unplug before uploading to the Uno** (D0 is also its USB receive line) |
+| DFPlayer Mini | TX → **D2**, **D3** → 1 kΩ → RX | `SoftwareSerial` 9600. VCC/GND from Uno 5V/GND with 470 µF at the module. Speaker on SPK_1/SPK_2 |
 
 ### 2.3 Link protocol
 
 Every `LINK_PERIOD_MS` (20 ms) the Uno sends one line at `LINK_BAUD` (115200):
 
 ```
-S <x> <y> <reveal> <flag>\n      e.g.  S 512 498 0 1
+S <x> <y> <reveal> <flag> <audio>\n      e.g.  S 512 498 0 1 1
 ```
 
-`x`, `y` = raw `analogRead` (0–1023). `reveal`, `flag` = 1 while held. The CYD ignores any line that does not match exactly. If no good line arrives for `LINK_LOST_MS` (250 ms), the CYD treats the stick as centered and both buttons as up. Only Uno → CYD is wired, so uploads to the Uno work with the link in place (the CYD just ignores the upload traffic).
+`x`, `y` = raw `analogRead` (0–1023). `reveal`, `flag` = 1 while held. `audio` = 1 if the DFPlayer and its SD card answered when the Uno started. The CYD also accepts the older 4-field line (audio = 0) and ignores anything else. If no good line arrives for `LINK_LOST_MS` (250 ms), the CYD treats the stick as centered and both buttons as up.
+
+The CYD sends commands back on the same UART (GPIO22 → Uno D0), only when needed:
+
+```
+P <track>\n     play /mp3/<track>.mp3 on the DFPlayer (cuts off the current sound)
+V <0-30>\n      set the DFPlayer volume
+```
+
+The CYD IO22 → Uno D0 wire must be unplugged while uploading to the Uno.
 
 ### 2.4 Power
 
@@ -64,9 +78,7 @@ Declared in `platformio.ini`; PlatformIO installs them.
 | `adafruit/Adafruit GFX Library` | CYD | Drawing primitives and text |
 | `adafruit/Adafruit ILI9341` | CYD | Display driver on a custom HSPI bus: `SPIClass tftSpi(HSPI); Adafruit_ILI9341 tft(&tftSpi, 2, 15, -1);` and `tftSpi.begin(14, 12, 13, 15)` before `tft.begin()` |
 | `h2zero/NimBLE-Arduino` ^2.1 | CYD | Bluetooth LE client for the watch |
-| (none) | Uno | The controller sketch uses only the Arduino core |
-
-Sound uses the ESP32's LEDC PWM directly; no audio library and no SD card.
+| `dfrobot/DFRobotDFPlayerMini` ^1.0.6 | Uno | DFPlayer Mini over `SoftwareSerial` (D2/D3) |
 
 ---
 
@@ -83,7 +95,7 @@ include/*.h, src/*.cpp   // CYD modules:
   input                  //   reads the Uno link; dead zone, auto-repeat, debouncing
   heart                  //   Garmin watch over BLE (own FreeRTOS task), calibration, move-time formula
   heart_math.h           //   pure move-time math, unit tested on a PC
-  audio                  //   tone-sequence sound effects on GPIO26, non-blocking
+  audio                  //   sends sound commands to the Uno's DFPlayer, non-blocking
   game                   //   state machine; ties the modules together (stage 5)
 src/main.cpp             // CYD setup() and loop() only
 src/stages/test_*.cpp    // stage test sketches (section 11)
@@ -189,22 +201,23 @@ The status bar shows `HR --` and a different color for the timer bar while in fa
 
 ## 8. Sound
 
-Sounds are short tone sequences on the CYD's onboard amplifier (GPIO26 → SPEAK connector), generated with the ESP32's LEDC PWM. No SD card or MP3 files.
+Sounds are MP3 files on the DFPlayer Mini's own microSD card, played by the Uno when the CYD sends `P <track>` (section 2.3). Card: FAT32, 32 GB or less, folder `/mp3`.
 
-| Sound | Event |
+| File | Event |
 |---|---|
-| 1 | Reveal (also chord, flood fill; one sound per action) |
-| 2 | Flag placed or removed |
-| 3 | Explosion (mine or timeout): a falling random-pitch rumble, ~1.45 s |
-| 4 | Lose jingle, played after the explosion finishes (`EXPLOSION_SOUND_MS`, ~1500 ms) |
-| 5 | Win |
+| `/mp3/0001.mp3` | Reveal (also chord, flood fill; one sound per action) |
+| `/mp3/0002.mp3` | Flag placed or removed |
+| `/mp3/0003.mp3` | Explosion (mine or timeout), ~1.5 s |
+| `/mp3/0004.mp3` | Lose jingle, played after the explosion finishes (`EXPLOSION_SOUND_MS`, ~1500 ms) |
+| `/mp3/0005.mp3` | Win |
 
-`audio.cpp`:
-- Each sound is a `{hz, ms}` note table; `hz = 0` is a rest, `NOISE` picks a new random pitch every 12 ms. `audioUpdate()` advances notes by `millis()`; nothing blocks.
-- `audioPlay(n)` starts at once and cuts off the current sound. `audioPlayAfter(n, ms)` queues one delayed sound.
-- Rate limit: ignore a request less than `AUDIO_MIN_GAP_MS` (60 ms) after the previous one, except sounds 3, 4, 5.
-- Volume `AUDIO_VOLUME` 0–30 maps to PWM duty (`volume² × 512 / 900`, 512 = 50%).
-- Supports both ESP32 Arduino core 2.x (`ledcSetup`/`ledcAttachPin`) and 3.x (`ledcAttachChannel`/`ledcChangeFrequency`).
+`audio.cpp` (CYD):
+- `audioPlay(n)` sends `P n`; the DFPlayer cuts off the current sound. `audioPlayAfter(n, ms)` queues one delayed sound, fired from `audioUpdate()`.
+- Rate limit: ignore a request less than `AUDIO_MIN_GAP_MS` (60 ms) after the previous one, except sounds 3, 4, 5. This also keeps commands from arriving while the Uno's `SoftwareSerial` has interrupts off.
+- `audioOk()` = link up and the Uno reports `audio = 1`.
+- Volume `AUDIO_VOLUME` (0–30) is set by the Uno at startup; `audioSetVolume()` sends `V n`.
+
+`src/uno/controller.cpp` (Uno): starts the DFPlayer with a reset and checks its startup message for the SD card (a missing module adds ~2 s to boot), then runs the input stream and parses `P`/`V` lines from the hardware RX.
 
 ---
 
@@ -263,7 +276,7 @@ Stop after each stage so the person can upload and confirm on hardware.
 | **0. Logic on PC** | `board.cpp`, `heart_math.h` + `test/` | `pio test -e native`. Mine count, safe first cell, neighbor counts, flood fill, win check, flags, chord, move-time formula. |
 | **1. Display** | `display.cpp` + `test_display` | Every cell type, numbers, flag, mine, cursor, status bar, explosion. Check colors (set `TFT_INVERT 1` if inverted), alignment, and that the picture is stable at `TFT_SPI_HZ` (drop to 27 MHz if not). |
 | **2. Input** | `uno_controller` on the Uno + `input.cpp` + `test_input` | Serial prints LINK UP, the joystick center, directions and button events; cursor moves on screen. Unplug the link wire and confirm LINK LOST and that the cursor stops. |
-| **3. Audio** | `audio.cpp` + `test_audio` | All five sounds play from the SPEAK connector. Pick a volume and set `AUDIO_VOLUME`. |
+| **3. Audio** | `audio.cpp` + `test_audio` | Serial shows `AUDIO OK`; all five sounds play from the DFPlayer's speaker. Pick a volume and set `AUDIO_VOLUME`. |
 | **4. Heart** | `heart.cpp` + `test_heart` | Watch connects within ~10 s; calibration succeeds; jumping jacks lower `T_ms`; stop broadcasting and the fallback starts within 3 s; start again and it reconnects. |
 | **5. Full game** | `game.cpp` + `main.cpp` | Win, mine loss, timeout loss, fixed-timer mode, recalibration, restart. No full redraws mid-game. Game keeps running with the watch off (fixed timer) and survives an Uno reset. |
 | **6. Balance** | Config only | Adjust `MINE_COUNT`, `FIXED_MOVE_MS`, slope, and floor from playtests. |
@@ -287,14 +300,16 @@ Debug output: `#define DEBUG_SERIAL 1` enables `Serial` (CYD USB, 115200) loggin
 #define PIN_TFT_BL 21
 #define TFT_SPI_HZ 40000000UL
 #define TFT_INVERT 0
-#define PIN_SPEAKER 26
 #define PIN_LINK_RX 27
+#define PIN_LINK_TX 22
 
 // Uno controller
 #define PIN_JOY_X A0
 #define PIN_JOY_Y A1
 #define PIN_JOY_SW 4
 #define PIN_FLAG 5
+#define PIN_DF_RX 2
+#define PIN_DF_TX 3
 
 // Link
 #define LINK_BAUD 115200

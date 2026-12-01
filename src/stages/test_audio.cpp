@@ -1,8 +1,10 @@
 // Stage 3 audio test: pio run -e test_audio -t upload
 //
-// Needs: the 8 Ohm speaker on the CYD's 2-pin "SPEAK" connector, and the Uno
-// controller linked for the joystick and buttons. Serial (USB) at 115200
-// prints every action. The screen is not used.
+// Needs: the Uno running uno_controller with the DFPlayer Mini, its SD card
+// (/mp3/0001.mp3 ... 0005.mp3) and the speaker on SPK_1/SPK_2, and both link
+// wires (Uno D1 -> CYD IO27, CYD IO22 -> Uno D0). Serial (USB) at 115200
+// prints every action and whether the Uno reports its DFPlayer working.
+// The screen is not used.
 //
 //   Flag button     -> play the next sound (1, 2, 3, 4, 5, 1, ...)
 //   Joystick press  -> replay the current sound
@@ -41,9 +43,22 @@ void setup() {
   Serial.println(volume);
 }
 
+static int8_t audioWasOk = -1;
+
 void loop() {
   inputUpdate();
   audioUpdate();
+
+  if ((int8_t)audioOk() != audioWasOk) {
+    audioWasOk = audioOk();
+    if (audioWasOk) {
+      Serial.println(F("AUDIO OK: the Uno reports DFPlayer + SD card ready"));
+    } else if (inputLinkOk()) {
+      Serial.println(F("AUDIO DOWN: link up, but the Uno found no DFPlayer or SD card"));
+    } else {
+      Serial.println(F("AUDIO DOWN: no link from the Uno"));
+    }
+  }
 
   if (inputFlagPressed()) {
     track = track % 5 + 1;

@@ -3,10 +3,11 @@
 #define CONFIG_H
 
 // Two boards (spec section 2):
-//   ESP32-2432S028R ("CYD"): runs the game, screen, sound, and reads the
+//   ESP32-2432S028R ("CYD"): runs the game and screen, and reads the
 //     Garmin watch over Bluetooth LE.
-//   Arduino Uno: input controller only. Reads the joystick and flag button
-//     and streams them to the CYD over one serial wire (src/uno/controller.cpp).
+//   Arduino Uno: reads the joystick and flag button and streams them to the
+//     CYD, and plays sounds on a DFPlayer Mini when the CYD asks
+//     (src/uno/controller.cpp).
 
 // ---- CYD pins (fixed by the board) ----
 #define PIN_TFT_SCK 14   // screen on the HSPI bus
@@ -16,20 +17,25 @@
 #define PIN_TFT_DC 2
 #define PIN_TFT_RST -1   // tied to the ESP32 reset on the board
 #define PIN_TFT_BL 21    // backlight, HIGH = on
-#define PIN_SPEAKER 26   // onboard amplifier -> "SPEAK" connector
 #define TFT_SPI_HZ 40000000UL  // drop to 27000000 if the picture glitches
 #define TFT_INVERT 0  // set 1 if colors show inverted (some CYD panels)
 #define PIN_LINK_RX 27   // CN1 connector: Uno D1 (TX) through a 1k/2k divider
+#define PIN_LINK_TX 22   // CN1 connector: straight to Uno D0 (RX)
 
 // ---- Uno controller pins ----
 #define PIN_JOY_X A0
 #define PIN_JOY_Y A1
 #define PIN_JOY_SW 4
 #define PIN_FLAG 5
+#define PIN_DF_RX 2      // Uno receives from DFPlayer TX
+#define PIN_DF_TX 3      // Uno -> 1 kOhm -> DFPlayer RX
 
-// ---- Uno -> CYD link ----
-// The Uno sends "S <x> <y> <reveal> <flag>\n" every LINK_PERIOD_MS: raw
-// joystick readings (0-1023) and button states (1 = down).
+// ---- Uno <-> CYD link ----
+// Uno -> CYD every LINK_PERIOD_MS: "S <x> <y> <reveal> <flag> <audio>\n":
+// raw joystick readings (0-1023), button states (1 = down), and 1 if the
+// DFPlayer and its SD card answered at startup.
+// CYD -> Uno when needed: "P <track>\n" plays /mp3/<track>.mp3 on the
+// DFPlayer, "V <0-30>\n" sets its volume.
 #define LINK_BAUD 115200
 #define LINK_PERIOD_MS 20
 #define LINK_LOST_MS 250UL  // no line this long: stick centered, buttons up
@@ -60,8 +66,8 @@
 #define BLE_BPM_MIN 40          // readings outside this range count as "no signal"
 #define BLE_BPM_MAX 200
 
-// Audio: tones on the CYD's onboard amplifier (GPIO26), no SD card.
-#define AUDIO_VOLUME 20       // 0-30; maps to PWM duty, so it is a rough loudness
+// Audio: DFPlayer Mini on the Uno, files /mp3/0001.mp3 ... 0005.mp3 on its SD card.
+#define AUDIO_VOLUME 20       // DFPlayer volume, 0-30 (the Uno sets it at startup)
 #define AUDIO_MIN_GAP_MS 60UL // drop non-critical sounds sent closer together than this
 #define TRK_REVEAL 1
 #define TRK_FLAG 2

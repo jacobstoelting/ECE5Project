@@ -8,8 +8,8 @@ Full design: [`minesweeper-build-spec.md`](minesweeper-build-spec.md).
 
 | Board | Job |
 |---|---|
-| **ESP32-2432S028R** ("CYD", single micro-USB version) | Runs the game: built-in 2.8" screen, sound through its SPEAK connector, Garmin watch over Bluetooth |
-| **Arduino Uno** | Joystick + flag button controller; streams their state to the CYD |
+| **ESP32-2432S028R** ("CYD", single micro-USB version) | Runs the game: built-in 2.8" screen, Garmin watch over Bluetooth |
+| **Arduino Uno** | Joystick + flag button controller; streams their state to the CYD and plays sounds on a DFPlayer Mini when the CYD asks |
 
 ### Wiring
 
@@ -18,12 +18,23 @@ Full design: [`minesweeper-build-spec.md`](minesweeper-build-spec.md).
 | Joystick VRx / VRy / SW | Uno **A0** / **A1** / **D4** | Joystick +5V → Uno 5V, GND → Uno GND |
 | Flag button | Uno **D5** ↔ GND | No resistor (internal pull-up) |
 | Uno **D1 (TX)** | 1 kΩ → CYD **GPIO27** (CN1) | 2 kΩ from GPIO27 to GND, so the 5 V signal arrives as 3.3 V |
+| CYD **GPIO22** (CN1) | Uno **D0 (RX)** | Direct. Sound commands. **Pull it out before uploading to the Uno** |
 | Uno **GND** | CYD **GND** (CN1) | Required |
-| 8 Ω speaker | CYD **SPEAK** connector | |
+| DFPlayer VCC / GND | Uno 5V / GND | 470 µF across them at the module |
+| DFPlayer TX / RX | Uno **D2** / 1 kΩ → Uno **D3** | |
+| 8 Ω speaker | DFPlayer **SPK_1** / **SPK_2** | Never to GND |
 | Power bank | Both boards' USB ports | Two-port bank or a USB splitter |
 
+Full chart: [`Minesweeper wiring map.html`](Minesweeper%20wiring%20map.html) (PDF alongside).
 The CYD's screen is built in, so the old 74VHC86 / resistor-divider screen
-wiring, the DFPlayer, the pulse sensor, and the ESP32 DevKit bridge are gone.
+wiring, the pulse sensor, and the ESP32 DevKit bridge are gone. The CYD's own
+SPEAK connector and microSD slot are not used.
+
+### Sound files
+
+On the DFPlayer's microSD (FAT32, 32 GB or less), in a folder named `mp3`:
+`0001.mp3` reveal, `0002.mp3` flag, `0003.mp3` explosion, `0004.mp3` lose,
+`0005.mp3` win.
 
 ## Build and upload
 
@@ -36,7 +47,9 @@ pio device monitor -b 115200 -p <CYD port>                     # CYD debug outpu
 
 Stage tests for the CYD (spec section 11): `test_display`, `test_input`,
 `test_audio`, `test_heart`, e.g. `pio run -e test_input -t upload`.
-The Uno link wire can stay connected while uploading to either board.
+Pull the CYD IO22 → Uno D0 jumper before uploading to the Uno (D0 is also
+the Uno's USB receive line), and put it back after. CYD uploads need nothing
+unplugged.
 
 If the CYD shows inverted colors, set `TFT_INVERT 1` in `include/config.h`.
 If the picture glitches, lower `TFT_SPI_HZ` to `27000000`.
