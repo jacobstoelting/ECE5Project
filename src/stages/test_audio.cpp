@@ -1,18 +1,16 @@
 // Stage 3 audio test: pio run -e test_audio -t upload
 //
-// Needs: DFPlayer wired (TX->D2, RX via 1k->D3, 5V, GND, 470 uF cap), speaker on
-// SPK_1/SPK_2, and a FAT32 microSD card with /mp3/0001.mp3 ... 0005.mp3.
-// Serial at 115200 prints every action. The screen is not used.
+// Needs: the 8 Ohm speaker on the CYD's 2-pin "SPEAK" connector, and the Uno
+// controller linked for the joystick and buttons. Serial (USB) at 115200
+// prints every action. The screen is not used.
 //
-//   Flag button     -> play the next track (1, 2, 3, 4, 5, 1, ...)
-//   Joystick press  -> replay the current track
+//   Flag button     -> play the next sound (1, 2, 3, 4, 5, 1, ...)
+//   Joystick press  -> replay the current sound
 //   Joystick up     -> volume +1        Joystick down -> volume -1
 //   Joystick right  -> explosion (3), then lose jingle (4) after EXPLOSION_SOUND_MS
 //   Joystick left   -> five reveal sounds in a row (rate limit: only the first plays)
 //
-// Brown-out check: raise the volume step by step while playing tracks 3 and 5.
-// If the Uno resets, a new "BOOT" line appears in Serial: note the volume just
-// before it and set DF_VOLUME in config.h below that.
+// Find a comfortable volume and set AUDIO_VOLUME in config.h to it.
 #include <Arduino.h>
 
 #include "audio.h"
@@ -20,12 +18,12 @@
 #include "input.h"
 
 static uint8_t track = 0;
-static uint8_t volume = DF_VOLUME;
+static uint8_t volume = AUDIO_VOLUME;
 
 static const char *const NAMES[] = {"", "reveal", "flag", "explosion", "lose", "win"};
 
 static void play(uint8_t t) {
-  Serial.print(F("Play track "));
+  Serial.print(F("Play sound "));
   Serial.print(t);
   Serial.print(F(" ("));
   Serial.print(NAMES[t]);
@@ -38,13 +36,7 @@ void setup() {
   Serial.println(F("BOOT: stage 3 audio test"));
   inputInit();
 
-  Serial.println(F("Starting DFPlayer (takes ~2 s)..."));
-  uint32_t t0 = millis();
-  bool ok = audioInit();
-  Serial.print(ok ? F("DFPlayer OK, SD card online") : F("DFPlayer NOT found (check wiring and SD card)"));
-  Serial.print(F(" after "));
-  Serial.print(millis() - t0);
-  Serial.println(F(" ms"));
+  audioInit();
   Serial.print(F("Volume "));
   Serial.println(volume);
 }

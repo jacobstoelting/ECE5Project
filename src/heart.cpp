@@ -1,38 +1,42 @@
 #include "heart.h"
 
 #include <Arduino.h>
+#include <NimBLEDevice.h>
+#include <string.h>
 
 #include "config.h"
 #include "heart_math.h"
 
-#if !HR_SOURCE_BLE
-// PulseSensor Playground must be included in exactly one .cpp file: its header
-// defines the sampling interrupt handler (Timer2, or Timer1 when the Servo
-// library is not on the include path). The define is kept for older library
-// versions that read it.
-#define USE_ARDUINO_INTERRUPTS true
-#include <PulseSensorPlayground.h>
+// Garmin watch over Bluetooth LE, read directly by the CYD's ESP32.
+// The watch broadcasts the standard Heart Rate service (0x180D); each
+// notification on Heart Rate Measurement (0x2A37) carries the current BPM,
+// about once per second. The watch already smooths its BPM, so the latest
+// reading is used directly.
+//
+// Scanning and connecting block for up to a few seconds, so all BLE work runs
+// in its own FreeRTOS task on core 0. The game loop (core 1) only reads the
+// shared values below and never waits on the radio.
 
-static PulseSensorPlayground pulse;
+static const NimBLEUUID HR_SERVICE((uint16_t)0x180D);
+static const NimBLEUUID HR_MEASUREMENT((uint16_t)0x2A37);
 
-// Ring buffer of the last BEAT_AVG_N good interbeat intervals.
-static uint16_t ibis[BEAT_AVG_N];
-static uint8_t ibiCount;
-static uint8_t ibiHead;
-static uint32_t lastGoodBeat;
-#else
-// Garmin watch via the ESP32 bridge: one "HR <bpm>" line per watch update
-// (about 1 per second) arrives on Serial (D0). The watch already smooths its
-// BPM, so the latest reading is used directly. "HR 0" means the bridge has
-// lost the watch.
-static char line[12];
-static uint8_t lineLen;
-static bool lineOverflow;
+// Written by the BLE task, read by the game loop. Each is one aligned word,
+// so reads and writes are atomic on the ESP32.
+static volatile int16_t sharedBpm = -1;      // latest plausible BPM, -1 = none
+static volatile uint32_t sharedReadingAt;    // millis() of that reading
+static volatile uint32_t sharedSeq;          // +1 per plausible reading
+static volatile bool sharedConnected;
+
+static NimBLEClient *client;
+static NimBLEAddress targetAddr;
+static volatile bool haveTarget;
+
+// Seen by the game loop.
 static int16_t lastBpm = -1;
 static uint32_t lastReading;
-#endif
+static uint32_t seenSeq;
 
-// Calibration accumulates IBIs (pulse sensor) or BPM readings (watch).
+// Calibration averages BPM readings.
 static bool calibrating;
 static bool calEvaluated;
 static uint32_t calStart;
@@ -42,97 +46,112 @@ static int16_t restBpm = -1;
 
 static bool fixedTimer;
 
-static void calAdd(uint16_t value) {
-  if (!calibrating) return;
-  calSum += value;
-  if (calCount < 255) calCount++;
-}
-
-#if !HR_SOURCE_BLE
-
-void heartInit() {
-  pulse.analogInput(PIN_PULSE);
-  pulse.setThreshold(PULSE_THRESHOLD);
-  // Never call blinkOnPulse/fadeOnPulse: pin 13 is the display's SPI clock.
-  pulse.begin();
-}
-
-static void addBeat(uint16_t ibi, uint32_t now) {
-  ibis[ibiHead] = ibi;
-  ibiHead = (ibiHead + 1) % BEAT_AVG_N;
-  if (ibiCount < BEAT_AVG_N) ibiCount++;
-  lastGoodBeat = now;
-  calAdd(ibi);
-}
-
-static void pollSource(uint32_t now) {
-  if (pulse.sawStartOfBeat()) {
-    int ibi = pulse.getInterBeatIntervalMs();
-    if (ibiValid(ibi)) addBeat((uint16_t)ibi, now);
-  }
-
-  // Signal lost: forget stale beats so the next average starts fresh.
-  if (ibiCount && now - lastGoodBeat >= HR_LOST_MS) {
-    ibiCount = 0;
-    ibiHead = 0;
-  }
-}
-
-bool heartValid() {
-  return ibiCount >= HR_MIN_BEATS && millis() - lastGoodBeat < HR_LOST_MS;
-}
-
-int16_t heartBpm() {
-  if (!heartValid()) return -1;
-  uint32_t sum = 0;
-  for (uint8_t i = 0; i < ibiCount; i++) sum += ibis[i];
-  return bpmFromIbi(sum / ibiCount);
-}
-
-static int16_t calRestBpm() { return bpmFromIbi(calSum / calCount); }
-
-int16_t heartRawSignal() { return pulse.getLatestSample(); }
-
-#else  // HR_SOURCE_BLE
-
-void heartInit() {
-  // The sketch normally starts Serial already; the bridge needs this baud.
-  Serial.begin(HR_SERIAL_BAUD);
-}
-
-// Parses one complete line in `line`. Accepts exactly "HR <digits>".
-static void parseLine(uint32_t now) {
-  if (lineLen < 4 || line[0] != 'H' || line[1] != 'R' || line[2] != ' ') return;
-  int16_t bpm = 0;
-  for (uint8_t i = 3; i < lineLen; i++) {
-    char c = line[i];
-    if (c < '0' || c > '9' || bpm > 999) return;
-    bpm = bpm * 10 + (c - '0');
-  }
+// Heart Rate Measurement: byte 0 = flags; bit 0 set means a 16-bit BPM.
+static void onMeasurement(NimBLERemoteCharacteristic *, uint8_t *data, size_t len, bool) {
+  if (len < 2) return;
+  uint16_t bpm = data[1];
+  if ((data[0] & 0x01) && len >= 3) bpm = data[1] | (uint16_t)(data[2] << 8);
   if (bpm < BLE_BPM_MIN || bpm > BLE_BPM_MAX) {
-    lastBpm = -1;  // "HR 0" or nonsense: signal lost
+    sharedBpm = -1;  // watch has no reading yet
     return;
   }
-  lastBpm = bpm;
-  lastReading = now;
-  calAdd((uint16_t)bpm);
+  sharedReadingAt = millis();
+  sharedBpm = (int16_t)bpm;
+  sharedSeq = sharedSeq + 1;
 }
 
-static void pollSource(uint32_t now) {
-  // Non-blocking: take only what has already arrived.
-  while (Serial.available() > 0) {
-    char c = (char)Serial.read();
-    if (c == '\n') {
-      if (!lineOverflow) parseLine(now);
-      lineLen = 0;
-      lineOverflow = false;
-    } else if (c != '\r') {
-      if (lineLen < sizeof line) {
-        line[lineLen++] = c;
-      } else {
-        lineOverflow = true;  // drop the rest of an over-long line
+class ScanCallbacks : public NimBLEScanCallbacks {
+  void onResult(const NimBLEAdvertisedDevice *dev) override {
+    if (haveTarget || !dev->isAdvertisingService(HR_SERVICE)) return;
+    std::string name = dev->getName();
+    Serial.printf("[heart] found heart-rate device \"%s\" %s\n", name.c_str(),
+                  dev->getAddress().toString().c_str());
+    if (WATCH_NAME[0] && strstr(name.c_str(), WATCH_NAME) == nullptr) return;
+    targetAddr = dev->getAddress();
+    haveTarget = true;
+    NimBLEDevice::getScan()->stop();
+  }
+};
+
+static ScanCallbacks scanCallbacks;
+
+static bool connectAndSubscribe() {
+  Serial.printf("[heart] connecting to %s\n", targetAddr.toString().c_str());
+  if (!client->connect(targetAddr)) return false;
+  NimBLERemoteService *svc = client->getService(HR_SERVICE);
+  NimBLERemoteCharacteristic *chr = svc ? svc->getCharacteristic(HR_MEASUREMENT) : nullptr;
+  if (!chr || !chr->canNotify() || !chr->subscribe(true, onMeasurement)) {
+    client->disconnect();
+    return false;
+  }
+  return true;
+}
+
+static void bleTask(void *) {
+  NimBLEDevice::init("");
+  client = NimBLEDevice::createClient();
+  NimBLEScan *scan = NimBLEDevice::getScan();
+  scan->setScanCallbacks(&scanCallbacks, false);
+  scan->setActiveScan(true);  // ask for scan responses, which carry the name
+
+  for (;;) {
+    if (client->isConnected()) {
+      if (!sharedConnected) Serial.println("[heart] connected, streaming heart rate");
+      sharedConnected = true;
+      vTaskDelay(pdMS_TO_TICKS(100));
+      continue;
+    }
+    if (sharedConnected) {
+      Serial.println("[heart] watch disconnected, scanning again");
+      sharedConnected = false;
+      sharedBpm = -1;
+      haveTarget = false;
+    }
+    if (haveTarget) {
+      if (scan->isScanning()) {  // wait for stop() to take effect
+        vTaskDelay(pdMS_TO_TICKS(20));
+        continue;
+      }
+      if (connectAndSubscribe()) continue;
+      Serial.println("[heart] connect failed, scanning again");
+      haveTarget = false;
+    }
+    if (!scan->isScanning()) {
+      Serial.println("[heart] scanning for a heart-rate broadcast...");
+      scan->start(5000, false, true);  // 5 s, non-blocking; results via callback
+    }
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
+}
+
+void heartInit() {
+  // Core 0 is where the ESP32's Bluetooth stack runs; loop() runs on core 1.
+  xTaskCreatePinnedToCore(bleTask, "ble_hr", 6144, nullptr, 1, nullptr, 0);
+}
+
+bool heartConnected() { return sharedConnected; }
+
+void heartUpdate() {
+  uint32_t now = millis();
+
+  uint32_t seq = sharedSeq;
+  if (seq != seenSeq) {
+    seenSeq = seq;
+    int16_t bpm = sharedBpm;
+    if (bpm > 0) {
+      lastBpm = bpm;
+      lastReading = sharedReadingAt;
+      if (calibrating) {
+        calSum += (uint16_t)bpm;
+        if (calCount < 255) calCount++;
       }
     }
+  }
+  if (sharedBpm < 0) lastBpm = -1;
+
+  if (calibrating && now - calStart >= CAL_MS) {
+    calibrating = false;
+    calEvaluated = false;
   }
 }
 
@@ -142,22 +161,7 @@ bool heartValid() {
 
 int16_t heartBpm() { return heartValid() ? lastBpm : -1; }
 
-static int16_t calRestBpm() { return (int16_t)((calSum + calCount / 2) / calCount); }
-
-// No raw waveform from a watch: report the latest BPM for the plotter.
 int16_t heartRawSignal() { return lastBpm < 0 ? 0 : lastBpm; }
-
-#endif
-
-void heartUpdate() {
-  uint32_t now = millis();
-  pollSource(now);
-
-  if (calibrating && now - calStart >= CAL_MS) {
-    calibrating = false;
-    calEvaluated = false;
-  }
-}
 
 void heartCalStart() {
   calibrating = true;
@@ -179,7 +183,7 @@ uint8_t heartCalBeats() { return calCount; }
 
 bool heartCalSucceeded() {
   bool ok = calCount >= HEART_CAL_MIN;
-  if (ok && !calEvaluated) restBpm = calRestBpm();
+  if (ok && !calEvaluated) restBpm = (int16_t)((calSum + calCount / 2) / calCount);
   calEvaluated = true;
   return ok;
 }

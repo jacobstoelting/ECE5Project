@@ -1,7 +1,9 @@
 // Stage 2 input test: pio run -e test_input -t upload
 //
-// Moves a cursor on a blank board and prints every input event to Serial at
-// 115200. Leave the joystick untouched while it powers on (center calibration).
+// Moves a cursor on a blank board and prints every input event to Serial
+// (USB) at 115200. Needs the Uno running uno_controller and linked to GPIO27.
+// Leave the joystick untouched until "Joystick center" prints (it is sampled
+// from the first link lines). Link up/down changes print too.
 //   Joystick       -> cursor moves; one step at once, repeat after 350 ms
 //   Joystick push  -> toggles that cell revealed / hidden   (prints REVEAL)
 //   Flag button    -> toggles a flag on that cell           (prints FLAG)
@@ -17,6 +19,8 @@
 static uint8_t cursor = cellIndex(ROWS / 2, COLS / 2);
 static uint32_t lastRaw;
 static bool bothReported;
+static bool linkWasOk;
+static bool centerPrinted;
 
 static const char *dirName(Dir d) {
   switch (d) {
@@ -52,15 +56,26 @@ void setup() {
   displayStatusHeart(-1);
   displayTimerBarEmpty();
 
-  Serial.println(F("Stage 2 input test"));
-  Serial.print(F("Joystick center: x="));
-  Serial.print(inputCenterX());
-  Serial.print(F(" y="));
-  Serial.println(inputCenterY());
+  Serial.println(F("Stage 2 input test: waiting for the Uno link on GPIO27"));
 }
 
 void loop() {
   inputUpdate();
+
+  if (inputLinkOk() != linkWasOk) {
+    linkWasOk = inputLinkOk();
+    Serial.print(linkWasOk ? F("LINK UP") : F("LINK LOST"));
+    Serial.print(F("  (lines so far: "));
+    Serial.print(inputLinkLines());
+    Serial.println(F(")"));
+  }
+  if (!centerPrinted && inputLinkLines() >= 8) {
+    centerPrinted = true;
+    Serial.print(F("Joystick center: x="));
+    Serial.print(inputCenterX());
+    Serial.print(F(" y="));
+    Serial.println(inputCenterY());
+  }
 
   Dir d = inputDir();
   if (d != DIR_NONE) {

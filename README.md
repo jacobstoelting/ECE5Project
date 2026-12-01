@@ -1,53 +1,50 @@
-# ECE5 Project
+# ECE5 Project: Heart-Rate Minesweeper
 
-Arduino firmware project targeting the **Arduino Uno**, managed with
-[PlatformIO](https://platformio.org/).
+Minesweeper where every move has a countdown, and the time allowed shrinks as
+your heart rate rises. Managed with [PlatformIO](https://platformio.org/).
+Full design: [`minesweeper-build-spec.md`](minesweeper-build-spec.md).
 
-## Getting started
+## Hardware
 
-Open this folder in VS Code with the PlatformIO extension installed, or install
-the PlatformIO Core CLI. From the project root, run:
+| Board | Job |
+|---|---|
+| **ESP32-2432S028R** ("CYD", single micro-USB version) | Runs the game: built-in 2.8" screen, sound through its SPEAK connector, Garmin watch over Bluetooth |
+| **Arduino Uno** | Joystick + flag button controller; streams their state to the CYD |
+
+### Wiring
+
+| From | To | Notes |
+|---|---|---|
+| Joystick VRx / VRy / SW | Uno **A0** / **A1** / **D4** | Joystick +5V → Uno 5V, GND → Uno GND |
+| Flag button | Uno **D5** ↔ GND | No resistor (internal pull-up) |
+| Uno **D1 (TX)** | 1 kΩ → CYD **GPIO27** (CN1) | 2 kΩ from GPIO27 to GND, so the 5 V signal arrives as 3.3 V |
+| Uno **GND** | CYD **GND** (CN1) | Required |
+| 8 Ω speaker | CYD **SPEAK** connector | |
+| Power bank | Both boards' USB ports | Two-port bank or a USB splitter |
+
+The CYD's screen is built in, so the old 74VHC86 / resistor-divider screen
+wiring, the DFPlayer, the pulse sensor, and the ESP32 DevKit bridge are gone.
+
+## Build and upload
 
 ```sh
-pio run
+pio run -e uno_controller -t upload --upload-port <Uno port>   # once
+pio run -e cyd -t upload --upload-port <CYD port>              # the game
+pio test -e native                                             # PC unit tests
+pio device monitor -b 115200 -p <CYD port>                     # CYD debug output
 ```
 
-To upload the firmware to a connected Arduino Uno:
+Stage tests for the CYD (spec section 11): `test_display`, `test_input`,
+`test_audio`, `test_heart`, e.g. `pio run -e test_input -t upload`.
+The Uno link wire can stay connected while uploading to either board.
 
-```sh
-pio run --target upload
-```
+If the CYD shows inverted colors, set `TFT_INVERT 1` in `include/config.h`.
+If the picture glitches, lower `TFT_SPI_HZ` to `27000000`.
 
-To run PlatformIO tests:
+## Garmin watch
 
-```sh
-pio test
-```
+1. **On the watch:** Settings > Sensors & Accessories > Wrist Heart Rate > Broadcast Heart Rate.
+2. Power on the CYD. The serial monitor shows `[heart]` lines as it finds and connects to the watch.
+3. If several watches nearby are broadcasting, set `WATCH_NAME` in `include/config.h` to part of your watch's name.
 
-## Project layout
-
-- `platformio.ini` — PlatformIO environment, board, and framework settings.
-- `src/main.cpp` — Firmware entry point; implement initialization in `setup()`
-  and repeated work in `loop()`.
-- `include/` — Shared project header files.
-- `lib/` — Project-specific libraries.
-- `test/` — PlatformIO tests.
-
-Build output and generated editor files are excluded in `.gitignore`.
-
-## Heart-rate source: pulse sensor or Garmin watch
-
-`HR_SOURCE_BLE` in `include/config.h` picks where the heart rate comes from:
-
-- `0`: the analog pulse sensor on A2 (works best clipped to an earlobe).
-- `1`: a Garmin watch through an ESP32 bridge.
-
-### Garmin setup (`HR_SOURCE_BLE 1`)
-
-1. **Wire the ESP32 DevKit V1:** GPIO17 (TX2) to Uno **D0**, GND to Uno GND. Power the ESP32 from its own USB cable.
-2. **Upload the bridge to the ESP32:** `pio run -e esp32_hr -t upload --upload-port <ESP32 port>`.
-3. **Upload to the Uno** (`pio run -e test_heart -t upload`, or the game) with the GPIO17 wire **unplugged from D0**, then plug it back in.
-4. **On the watch:** Settings > Sensors & Accessories > Wrist Heart Rate > Broadcast Heart Rate.
-5. `pio device monitor -b 115200 -p <ESP32 port>` shows the bridge finding the watch and each `HR` reading. If several watches nearby are broadcasting, set `WATCH_NAME` in `src/stages/esp32_hr_bridge.cpp` to part of your watch's name.
-
-Without the watch (or with the bridge unplugged) the game uses the fixed move timer.
+Without the watch the game uses the fixed move timer (`FIXED_MOVE_MS`).

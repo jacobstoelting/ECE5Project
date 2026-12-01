@@ -1,8 +1,6 @@
 // Heart-rate wrapper: calibration and the move-time formula (spec section 7),
-// fed by one of two sources chosen with HR_SOURCE_BLE in config.h:
-//   0: analog pulse sensor, beat detection, 8-beat average.
-//   1: Garmin watch BPM from the ESP32 bridge on Serial (D0). "Beats" below
-//      then means watch readings (about one per second).
+// fed by a Garmin watch over Bluetooth LE (read directly by the CYD's ESP32).
+// "Beats" below means watch readings (about one per second).
 #ifndef HEART_H
 #define HEART_H
 
@@ -10,24 +8,22 @@
 
 #include "config.h"
 
-// Beats (or watch readings) a calibration window needs to succeed.
-#if HR_SOURCE_BLE
+// Watch readings a calibration window needs to succeed.
 #define HEART_CAL_MIN BLE_CAL_MIN_READINGS
-#else
-#define HEART_CAL_MIN CAL_MIN_BEATS
-#endif
 
-// In BLE mode this (re)starts Serial at HR_SERIAL_BAUD.
+// Starts the Bluetooth task that finds the watch and keeps reconnecting.
 void heartInit();
+
+// True while the watch is connected (it may still have no reading yet).
+bool heartConnected();
 
 // Call every loop(): collects new beats, drops stale ones, runs calibration.
 void heartUpdate();
 
-// True while a recent, plausible average is available: at least HR_MIN_BEATS
-// good beats, the latest less than HR_LOST_MS ago.
+// True while a recent, plausible reading is available (less than HR_LOST_MS old).
 bool heartValid();
 
-// Current BPM from the last BEAT_AVG_N good beats, or -1 if not valid.
+// Latest watch BPM, or -1 if not valid.
 int16_t heartBpm();
 
 // ---- Calibration (spec 7.2) ----
@@ -56,8 +52,7 @@ bool heartUsingFallback();
 // Time allowed for the move starting now, in ms.
 uint32_t heartMoveTimeMs();
 
-// Latest raw sensor sample (0-1023), for the test sketch's plotter output.
-// In BLE mode: the latest watch BPM (0 if none).
+// Latest watch BPM (0 if none), for the test sketch's plotter output.
 int16_t heartRawSignal();
 
 #endif

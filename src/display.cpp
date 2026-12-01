@@ -7,7 +7,9 @@
 #include "board.h"
 #include "config.h"
 
-static Adafruit_ILI9341 tft(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
+// The CYD wires its screen to the ESP32's HSPI bus on fixed pins.
+static SPIClass tftSpi(HSPI);
+static Adafruit_ILI9341 tft(&tftSpi, PIN_TFT_DC, PIN_TFT_CS, PIN_TFT_RST);
 
 // ---- Colors (RGB565) ----
 #define C_BLACK      0x0000
@@ -275,8 +277,12 @@ static void redrawStatusBar() {
 // ---------- board-level ----------
 
 void displayInit() {
-  tft.begin();
+  pinMode(PIN_TFT_BL, OUTPUT);
+  digitalWrite(PIN_TFT_BL, HIGH);
+  tftSpi.begin(PIN_TFT_SCK, PIN_TFT_MISO, PIN_TFT_MOSI, PIN_TFT_CS);
+  tft.begin(TFT_SPI_HZ);
   tft.setRotation(1);  // landscape 320x240
+  tft.invertDisplay(TFT_INVERT);
   tft.fillScreen(C_BLACK);
 }
 
@@ -358,8 +364,8 @@ void displayTitleScreen() {
 
 void displayCalibrateScreen() {
   tft.fillScreen(C_BLACK);
-  printCentered(F("Rest a finger"), 20, 2, C_WHITE);
-  printCentered(F("on the sensor"), 44, 2, C_WHITE);
+  printCentered(F("Sit still and"), 20, 2, C_WHITE);
+  printCentered(F("breathe normally"), 44, 2, C_WHITE);
   printCentered(F("BPM"), 150, 2, C_UNREV);
   tft.drawRect(CAL_BAR_X - 2, CAL_BAR_Y - 2, CAL_BAR_W + 4, CAL_BAR_H + 4, C_WHITE);
   calBarW = 0;
@@ -378,7 +384,7 @@ void displayCalibrateUpdate(int16_t bpm, uint16_t progressPermille, uint8_t beat
   tft.setTextSize(1);
   tft.setTextColor(C_UNREV, C_BLACK);
   tft.setCursor(CAL_BAR_X, CAL_BAR_Y + CAL_BAR_H + 8);
-  tft.print(F("beats: "));
+  tft.print(F("watch readings: "));
   printPadded(beats, 3);
 
   if (progressPermille > 1000) progressPermille = 1000;
@@ -391,7 +397,7 @@ void displayCalibrateUpdate(int16_t bpm, uint16_t progressPermille, uint8_t beat
 
 void displayCalFailScreen() {
   tft.fillScreen(C_BLACK);
-  printCentered(F("No pulse found."), 60, 2, C_FLAG);
+  printCentered(F("No watch found."), 60, 2, C_FLAG);
   printCentered(F("Press = retry"), 120, 2, C_WHITE);
   printCentered(F("Flag = fixed timer"), 150, 2, C_WHITE);
 }

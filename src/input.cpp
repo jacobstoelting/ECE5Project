@@ -4,22 +4,38 @@
 
 #include "config.h"
 
-#define JOY_SAMPLE_MS 10
+// The joystick and flag button are wired to the Uno, which streams their raw
+// state to the CYD as "S <x> <y> <reveal> <flag>\n" lines on Serial2
+// (PIN_LINK_RX). Everything else (dead zone, repeat, debounce) runs here.
 
 struct Button {
-  uint8_t pin;
   bool rawDown;       // last raw reading
   bool down;          // debounced state
   uint32_t changedAt; // when rawDown last changed
   bool pressed;       // press edge this update
 };
 
-static Button reveal = {PIN_JOY_SW, false, false, 0, false};
-static Button flag = {PIN_FLAG, false, false, 0, false};
+static Button reveal = {false, false, 0, false};
+static Button flag = {false, false, 0, false};
 
 static int16_t centerX = 512, centerY = 512;
 static int16_t rawX = 512, rawY = 512;
-static uint32_t lastSample;
+
+// Latest link values (already swapped/inverted) and when they arrived.
+static int16_t linkX = 512, linkY = 512;
+static bool linkReveal, linkFlag;
+static uint32_t lastLine;
+static bool everLinked;
+static uint32_t lineCount;
+
+// Center calibration from the first samples after the link comes up.
+#define CENTER_SAMPLES 8
+static uint8_t centerN;
+static int32_t centerSumX, centerSumY;
+
+static char line[24];
+static uint8_t lineLen;
+static bool lineOverflow;
 
 static Dir heldDir = DIR_NONE;
 static Dir stepDir = DIR_NONE;
@@ -28,9 +44,7 @@ static uint32_t nextRepeat;
 static uint32_t bothSince;
 static bool bothDown;
 
-static void readAxes(int16_t &x, int16_t &y) {
-  int16_t a = analogRead(PIN_JOY_X);
-  int16_t b = analogRead(PIN_JOY_Y);
+static void applyAxes(int16_t &a, int16_t &b) {
 #if JOY_SWAP_XY
   int16_t t = a; a = b; b = t;
 #endif
@@ -40,13 +54,72 @@ static void readAxes(int16_t &x, int16_t &y) {
 #if JOY_INVERT_Y
   b = 1023 - b;
 #endif
-  x = a;
-  y = b;
 }
 
-static void updateButton(Button &b, uint32_t now) {
+// Reads up to n unsigned decimal numbers separated by single spaces.
+static bool parseNumbers(const char *p, int16_t *out, uint8_t n) {
+  for (uint8_t i = 0; i < n; i++) {
+    if (*p != ' ') return false;
+    p++;
+    if (*p < '0' || *p > '9') return false;
+    int32_t v = 0;
+    while (*p >= '0' && *p <= '9') {
+      v = v * 10 + (*p - '0');
+      if (v > 1023) return false;
+      p++;
+    }
+    out[i] = (int16_t)v;
+  }
+  return *p == '\0';
+}
+
+static void parseLine(uint32_t now) {
+  line[lineLen] = '\0';
+  if (line[0] != 'S') return;  // ignore anything else (Uno boot noise)
+  int16_t v[4];
+  if (!parseNumbers(line + 1, v, 4)) return;
+  int16_t x = v[0], y = v[1];
+  applyAxes(x, y);
+  linkX = x;
+  linkY = y;
+  linkReveal = v[2] != 0;
+  linkFlag = v[3] != 0;
+  lastLine = now;
+  everLinked = true;
+  lineCount++;
+
+  if (centerN < CENTER_SAMPLES) {
+    centerSumX += x;
+    centerSumY += y;
+    if (++centerN == CENTER_SAMPLES) {
+      centerX = centerSumX / CENTER_SAMPLES;
+      centerY = centerSumY / CENTER_SAMPLES;
+      // If the stick was held when the link came up, use the nominal center.
+      if (centerX < 312 || centerX > 712) centerX = 512;
+      if (centerY < 312 || centerY > 712) centerY = 512;
+    }
+  }
+}
+
+static void pollLink(uint32_t now) {
+  while (Serial2.available() > 0) {
+    char c = (char)Serial2.read();
+    if (c == '\n') {
+      if (!lineOverflow && lineLen) parseLine(now);
+      lineLen = 0;
+      lineOverflow = false;
+    } else if (c != '\r') {
+      if (lineLen < sizeof line - 1) {
+        line[lineLen++] = c;
+      } else {
+        lineOverflow = true;  // drop the rest of an over-long line
+      }
+    }
+  }
+}
+
+static void updateButton(Button &b, bool raw, uint32_t now) {
   b.pressed = false;
-  bool raw = digitalRead(b.pin) == LOW;  // active-low with pull-up
   if (raw != b.rawDown) {
     b.rawDown = raw;
     b.changedAt = now;
@@ -66,41 +139,32 @@ static Dir dominantDir(int16_t x, int16_t y) {
 }
 
 void inputInit() {
-  pinMode(PIN_JOY_SW, INPUT_PULLUP);
-  pinMode(PIN_FLAG, INPUT_PULLUP);
-
-  int32_t sx = 0, sy = 0;
-  for (uint8_t i = 0; i < 8; i++) {
-    int16_t x, y;
-    readAxes(x, y);
-    sx += x;
-    sy += y;
-  }
-  centerX = sx / 8;
-  centerY = sy / 8;
-  // If the stick was held at power-on, fall back to the nominal center.
-  if (centerX < 312 || centerX > 712) centerX = 512;
-  if (centerY < 312 || centerY > 712) centerY = 512;
-  rawX = centerX;
-  rawY = centerY;
+  Serial2.begin(LINK_BAUD, SERIAL_8N1, PIN_LINK_RX, -1);  // receive only
 }
+
+bool inputLinkOk() {
+  return everLinked && millis() - lastLine < LINK_LOST_MS;
+}
+
+uint32_t inputLinkLines() { return lineCount; }
 
 void inputUpdate() {
   uint32_t now = millis();
   stepDir = DIR_NONE;
+  pollLink(now);
 
-  updateButton(reveal, now);
-  updateButton(flag, now);
+  // Lost link (Uno unplugged or resetting): stick centered, buttons up.
+  bool ok = inputLinkOk();
+  updateButton(reveal, ok && linkReveal, now);
+  updateButton(flag, ok && linkFlag, now);
 
   bool both = reveal.down && flag.down;
   if (both && !bothDown) bothSince = now;
   bothDown = both;
 
-  if (now - lastSample < JOY_SAMPLE_MS) return;
-  lastSample = now;
-
-  readAxes(rawX, rawY);
-  Dir d = dominantDir(rawX, rawY);
+  rawX = ok ? linkX : centerX;
+  rawY = ok ? linkY : centerY;
+  Dir d = centerN < CENTER_SAMPLES ? DIR_NONE : dominantDir(rawX, rawY);
 
   if (d != heldDir) {
     heldDir = d;
