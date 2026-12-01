@@ -150,8 +150,8 @@ ul{padding-left:20px}li{margin:3px 0}
 <tr><td class="ck"><input type="checkbox"></td><td>Joystick <b>+5V</b></td><td><span class="w r5"></span>5V rail</td><td></td></tr>
 <tr><td class="ck"><input type="checkbox"></td><td>Joystick <b>VRx</b></td><td><span class="w rs"></span><b>Uno A0</b></td><td>If left/right feel swapped, fix it in <code>config.h</code>, not the wires.</td></tr>
 <tr><td class="ck"><input type="checkbox"></td><td>Joystick <b>VRy</b></td><td><span class="w rs"></span><b>Uno A1</b></td><td></td></tr>
-<tr><td class="ck"><input type="checkbox"></td><td>Joystick <b>SW</b></td><td><span class="w rs"></span><b>Uno D4</b></td><td>No resistor; internal pull-up.</td></tr>
-<tr><td class="ck"><input type="checkbox"></td><td>Flag button, leg 1</td><td><span class="w rs"></span><b>Uno D5</b></td><td>On a 4-leg button use two <b>diagonal</b> legs.</td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td>Joystick <b>SW</b></td><td><span class="w rs"></span><b>Uno D5</b></td><td>No resistor; internal pull-up.</td></tr>
+<tr><td class="ck"><input type="checkbox"></td><td>Flag button, leg 1</td><td><span class="w rs"></span><b>Uno D4</b></td><td>On a 4-leg button use two <b>diagonal</b> legs.</td></tr>
 <tr><td class="ck"><input type="checkbox"></td><td>Flag button, diagonal leg</td><td><span class="w rg"></span>GND rail</td><td>No resistor.</td></tr>
 </table>
 
@@ -182,8 +182,8 @@ ul{padding-left:20px}li{margin:3px 0}
 <table>
 <tr><th>Uno pin</th><th>Connects to</th><th>CYD pin</th><th>Connects to</th></tr>
 <tr><td>A0 / A1</td><td>Joystick VRx / VRy</td><td>IO27 (CN1)</td><td>Uno D1 via divider</td></tr>
-<tr><td>D4</td><td>Joystick SW</td><td>IO22 (CN1)</td><td>Uno D0</td></tr>
-<tr><td>D5</td><td>Flag button</td><td>GND (CN1)</td><td>Uno GND</td></tr>
+<tr><td>D4</td><td>Flag button</td><td>IO22 (CN1)</td><td>Uno D0</td></tr>
+<tr><td>D5</td><td>Joystick SW</td><td>GND (CN1)</td><td>Uno GND</td></tr>
 <tr><td>D1 (TX)</td><td>1 kΩ → CYD IO27</td><td>3.3V (CN1)</td><td>Not connected</td></tr>
 <tr><td>D0 (RX)</td><td>CYD IO22 (unplug to upload)</td><td>SPEAK, microSD</td><td>Not used</td></tr>
 <tr><td>D2</td><td>DFPlayer TX</td><td>Screen</td><td>Built in, no wiring</td></tr>
