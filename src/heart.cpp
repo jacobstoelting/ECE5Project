@@ -196,7 +196,15 @@ bool heartUsingFallback() {
   return fixedTimer || restBpm < 0 || !heartValid();
 }
 
+static uint32_t tMaxMs = T_MAX_MS, tMinMs = T_MIN_MS, fixedMs = FIXED_MOVE_MS;
+
+void heartSetMoveTimes(uint32_t maxMs, uint32_t minMs, uint32_t fixed) {
+  tMaxMs = maxMs;
+  tMinMs = minMs;
+  fixedMs = fixed;
+}
+
 uint32_t heartMoveTimeMs() {
-  if (heartUsingFallback()) return FIXED_MOVE_MS;
-  return (uint32_t)moveTimeMs(heartBpm(), restBpm);
+  if (heartUsingFallback()) return fixedMs;
+  return (uint32_t)moveTimeMs(heartBpm(), restBpm, (int32_t)tMaxMs, (int32_t)tMinMs);
 }

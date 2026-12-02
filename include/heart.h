@@ -49,6 +49,10 @@ void heartSetFixedTimer(bool fixed);
 // fixed mode chosen, no calibration yet, or the signal is lost.
 bool heartUsingFallback();
 
+// Sets the move-time range and the fixed-timer length (defaults: T_MAX_MS,
+// T_MIN_MS, FIXED_MOVE_MS). Easy mode uses longer ones.
+void heartSetMoveTimes(uint32_t maxMs, uint32_t minMs, uint32_t fixedMs);
+
 // Time allowed for the move starting now, in ms.
 uint32_t heartMoveTimeMs();
 

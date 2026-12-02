@@ -19,10 +19,12 @@ inline int16_t bpmFromIbi(uint32_t avgIbiMs) {
 
 // Move time: T = clamp(10 - 0.2 * (BPM - BPM_rest), 3, 10) seconds, in ms.
 // At or below resting heart rate gives the full T_MAX_MS.
-inline int32_t moveTimeMs(int16_t bpm, int16_t bpmRest) {
-  int32_t t = T_MAX_MS - T_SLOPE_MS_PER_BPM * (int32_t)(bpm - bpmRest);
-  if (t > T_MAX_MS) t = T_MAX_MS;
-  if (t < T_MIN_MS) t = T_MIN_MS;
+// tMax and tMin set the range (Easy mode uses a longer one).
+inline int32_t moveTimeMs(int16_t bpm, int16_t bpmRest,
+                          int32_t tMax = T_MAX_MS, int32_t tMin = T_MIN_MS) {
+  int32_t t = tMax - T_SLOPE_MS_PER_BPM * (int32_t)(bpm - bpmRest);
+  if (t > tMax) t = tMax;
+  if (t < tMin) t = tMin;
   return t;
 }
 

@@ -11,6 +11,10 @@ void displayInit();
 
 // ---- Board ----
 
+// Cell size in pixels for a cols x rows board, centered in the area below the
+// status bar. Call before displayNewGame() when the mode changes.
+void displaySetLayout(uint8_t cols, uint8_t rows, uint8_t px);
+
 // Clears the status bar and draws the whole board from the board state once.
 // Resets game-over marks. cursorIdx may be NO_CELL.
 void displayNewGame(uint8_t cursorIdx);
@@ -56,9 +60,21 @@ bool displayExplosionFrame(uint8_t idx, uint8_t frame);
 // ---- Full screens ----
 
 void displayTitleScreen();
+// Title at the top, room for a menu (displayMenu) below it.
+void displayOpeningScreen();
 void displayCalibrateScreen();
 // bpm < 0 shows "--". progressPermille is 0..1000 of the calibration window.
 void displayCalibrateUpdate(int16_t bpm, uint16_t progressPermille, uint8_t beats);
 void displayCalFailScreen();
+
+// ---- Menus (a panel over the middle of the board) ----
+
+// Draws a menu with a title and up to 3 items; `selected` is highlighted.
+// items must stay valid (e.g. a static array of F() strings).
+void displayMenu(const __FlashStringHelper *title, const __FlashStringHelper *const *items,
+                 uint8_t count, uint8_t selected);
+
+// Moves the highlight from one item to another.
+void displayMenuSelect(uint8_t oldSel, uint8_t newSel);
 
 #endif

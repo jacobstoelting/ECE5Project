@@ -62,5 +62,31 @@ If the picture glitches, lower `TFT_SPI_HZ` to `27000000`.
 
 Without the watch the game uses the fixed move timer (`FIXED_MOVE_MS`).
 
+## How to play
+
+1. Power on with the stick untouched. Choose **NORMAL** or **EASY** (stick
+   up/down, press to choose). Easy has fewer, bigger squares, 8 mines, and
+   more time per move. Then sit still for the 15 s calibration.
+   If the watch isn't found: press the stick to retry, or the flag button to
+   play with the fixed timer.
+2. Move with the joystick. **Press the stick** to reveal a square (on a
+   revealed number with enough flags around it, this reveals its neighbors).
+   **Flag button** places or removes a flag.
+3. The first reveal is always safe and starts the move timer. Every reveal or
+   flag starts a new move; the faster your heart beats, the less time you get
+   (Normal: 10 s at rest, down to 3 s; Easy: 15 s down to 6 s). Running out of time or hitting a mine loses.
+4. After a win or loss a menu appears: **PLAY AGAIN** or **CHANGE MODE**.
+   To recalibrate, hold **both** buttons for 2 s (flag first, then the stick)
+   on the new-game screen or while the menu is up.
+
+The timer pauses while the Uno link is down (Uno unplugged or resetting).
+
+## Tunables
+
+All in `include/config.h`: Easy mode's `EASY_*` values, `MINE_COUNT`, `FIXED_MOVE_MS`, `T_MAX_MS`,
+`T_MIN_MS`, `T_SLOPE_MS_PER_BPM`, `CAL_MS`, `AUDIO_VOLUME`, joystick
+`JOY_DEADZONE` / repeat rates / `JOY_INVERT_X/Y` / `JOY_SWAP_XY`, and
+`DEBUG_SERIAL` (state changes on the CYD's serial monitor).
+
 POSTER:
 https://canva.link/fm8oy3uwu0kmlhi 

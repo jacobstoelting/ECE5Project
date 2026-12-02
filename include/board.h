@@ -6,6 +6,8 @@
 #include <stdint.h>
 #include "config.h"
 
+// The largest board (Normal mode) sets the array size. The board in play may
+// be smaller (Easy mode): see boardSetSize().
 #define CELLS (COLS * ROWS)
 #define NO_CELL 0xFF
 
@@ -22,13 +24,20 @@
 
 extern uint8_t cells[CELLS];
 
+// Size of the board in play (defaults to COLS x ROWS). Only the first
+// boardCells entries of cells[] are used.
+extern uint8_t boardCols, boardRows, boardCells;
+
+// Changes the board size (at most COLS x ROWS cells) and clears it.
+void boardSetSize(uint8_t cols, uint8_t rows);
+
 inline uint8_t cellCount(uint8_t i) { return cells[i] & CELL_COUNT_MASK; }
 inline bool isMine(uint8_t i) { return cells[i] & CELL_MINE; }
 inline bool isRevealed(uint8_t i) { return cells[i] & CELL_REVEALED; }
 inline bool isFlagged(uint8_t i) { return cells[i] & CELL_FLAGGED; }
-inline uint8_t cellIndex(uint8_t row, uint8_t col) { return row * COLS + col; }
-inline uint8_t cellRow(uint8_t i) { return i / COLS; }
-inline uint8_t cellCol(uint8_t i) { return i % COLS; }
+inline uint8_t cellIndex(uint8_t row, uint8_t col) { return row * boardCols + col; }
+inline uint8_t cellRow(uint8_t i) { return i / boardCols; }
+inline uint8_t cellCol(uint8_t i) { return i % boardCols; }
 
 // Called once for every cell whose visible state changed, so the display can
 // redraw just that cell. May be null.

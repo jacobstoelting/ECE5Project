@@ -66,11 +66,21 @@ static const int16_t UNSET = -32768;
 
 static uint16_t calBarW;
 
+// Board layout: cell size and top-left corner (smaller boards are centered).
+static int16_t cellPx = CELL_PX;
+static int16_t boardX0 = 0, boardY0 = STATUS_H;
+static bool layoutChanged = false;
+
+// Scales a coordinate drawn for a 20 px cell to the current cell size.
+static int16_t sc(int16_t v) { return v * cellPx / 20; }
+
+#define BOARD_AREA_H (240 - STATUS_H)
+
 // ---------- helpers ----------
 
 static void cellXY(uint8_t i, int16_t &x, int16_t &y) {
-  x = (int16_t)cellCol(i) * CELL_PX;
-  y = STATUS_H + (int16_t)cellRow(i) * CELL_PX;
+  x = boardX0 + (int16_t)cellCol(i) * cellPx;
+  y = boardY0 + (int16_t)cellRow(i) * cellPx;
 }
 
 // Prints v right-aligned in `width` characters at the current cursor.
@@ -99,55 +109,57 @@ static void printCentered(const __FlashStringHelper *s, int16_t y, uint8_t size,
 // ---------- cells ----------
 
 static void drawRaised(int16_t x, int16_t y) {
-  tft.fillRect(x, y, CELL_PX, CELL_PX, C_UNREV);
-  tft.drawFastHLine(x, y, CELL_PX, C_UNREV_HI);
-  tft.drawFastHLine(x, y + 1, CELL_PX - 1, C_UNREV_HI);
-  tft.drawFastVLine(x, y, CELL_PX, C_UNREV_HI);
-  tft.drawFastVLine(x + 1, y, CELL_PX - 1, C_UNREV_HI);
-  tft.drawFastHLine(x + 1, y + CELL_PX - 1, CELL_PX - 1, C_UNREV_LO);
-  tft.drawFastHLine(x + 2, y + CELL_PX - 2, CELL_PX - 2, C_UNREV_LO);
-  tft.drawFastVLine(x + CELL_PX - 1, y + 1, CELL_PX - 1, C_UNREV_LO);
-  tft.drawFastVLine(x + CELL_PX - 2, y + 2, CELL_PX - 2, C_UNREV_LO);
+  tft.fillRect(x, y, cellPx, cellPx, C_UNREV);
+  tft.drawFastHLine(x, y, cellPx, C_UNREV_HI);
+  tft.drawFastHLine(x, y + 1, cellPx - 1, C_UNREV_HI);
+  tft.drawFastVLine(x, y, cellPx, C_UNREV_HI);
+  tft.drawFastVLine(x + 1, y, cellPx - 1, C_UNREV_HI);
+  tft.drawFastHLine(x + 1, y + cellPx - 1, cellPx - 1, C_UNREV_LO);
+  tft.drawFastHLine(x + 2, y + cellPx - 2, cellPx - 2, C_UNREV_LO);
+  tft.drawFastVLine(x + cellPx - 1, y + 1, cellPx - 1, C_UNREV_LO);
+  tft.drawFastVLine(x + cellPx - 2, y + 2, cellPx - 2, C_UNREV_LO);
 }
 
 static void drawFlat(int16_t x, int16_t y, uint16_t bg) {
-  tft.fillRect(x, y, CELL_PX, CELL_PX, bg);
-  tft.drawFastHLine(x, y, CELL_PX, C_GRID);
-  tft.drawFastVLine(x, y, CELL_PX, C_GRID);
+  tft.fillRect(x, y, cellPx, cellPx, bg);
+  tft.drawFastHLine(x, y, cellPx, C_GRID);
+  tft.drawFastVLine(x, y, cellPx, C_GRID);
 }
 
 static void drawFlag(int16_t x, int16_t y) {
-  tft.fillRect(x + 10, y + 4, 2, 12, C_BLACK);      // pole
-  tft.fillRect(x + 6, y + 15, 10, 2, C_BLACK);      // base
-  tft.fillTriangle(x + 10, y + 4, x + 10, y + 11, x + 4, y + 7, C_FLAG);
+  tft.fillRect(x + sc(10), y + sc(4), sc(2), sc(12), C_BLACK);      // pole
+  tft.fillRect(x + sc(6), y + sc(15), sc(10), sc(2), C_BLACK);      // base
+  tft.fillTriangle(x + sc(10), y + sc(4), x + sc(10), y + sc(11), x + sc(4), y + sc(7), C_FLAG);
 }
 
 static void drawMine(int16_t x, int16_t y) {
-  int16_t cx = x + 10, cy = y + 10;
-  tft.drawFastHLine(cx - 7, cy, 15, C_BLACK);
-  tft.drawFastVLine(cx, cy - 7, 15, C_BLACK);
-  tft.drawLine(cx - 5, cy - 5, cx + 5, cy + 5, C_BLACK);
-  tft.drawLine(cx - 5, cy + 5, cx + 5, cy - 5, C_BLACK);
-  tft.fillCircle(cx, cy, 4, C_BLACK);
-  tft.fillRect(cx - 2, cy - 2, 2, 2, C_WHITE);
+  int16_t cx = x + cellPx / 2, cy = y + cellPx / 2;
+  int16_t a = sc(7), b = sc(5);
+  tft.drawFastHLine(cx - a, cy, 2 * a + 1, C_BLACK);
+  tft.drawFastVLine(cx, cy - a, 2 * a + 1, C_BLACK);
+  tft.drawLine(cx - b, cy - b, cx + b, cy + b, C_BLACK);
+  tft.drawLine(cx - b, cy + b, cx + b, cy - b, C_BLACK);
+  tft.fillCircle(cx, cy, sc(4), C_BLACK);
+  tft.fillRect(cx - sc(2), cy - sc(2), sc(2), sc(2), C_WHITE);
 }
 
 static void drawCross(int16_t x, int16_t y) {
+  int16_t lo = sc(3), hi = sc(16);
   for (int8_t d = 0; d < 2; d++) {
-    tft.drawLine(x + 3 + d, y + 3, x + 16 + d, y + 16, C_WRONG);
-    tft.drawLine(x + 16 + d, y + 3, x + 3 + d, y + 16, C_WRONG);
+    tft.drawLine(x + lo + d, y + lo, x + hi + d, y + hi, C_WRONG);
+    tft.drawLine(x + hi + d, y + lo, x + lo + d, y + hi, C_WRONG);
   }
 }
 
 static void drawCursorAt(uint8_t i) {
   int16_t x, y;
   cellXY(i, x, y);
-  tft.drawRect(x, y, CELL_PX, CELL_PX, C_CURSOR);
-  tft.drawRect(x + 1, y + 1, CELL_PX - 2, CELL_PX - 2, C_CURSOR);
+  tft.drawRect(x, y, cellPx, cellPx, C_CURSOR);
+  tft.drawRect(x + 1, y + 1, cellPx - 2, cellPx - 2, C_CURSOR);
 }
 
 void displayDrawCell(uint8_t i) {
-  if (i >= CELLS) return;
+  if (i >= boardCells) return;
   int16_t x, y;
   cellXY(i, x, y);
 
@@ -157,9 +169,10 @@ void displayDrawCell(uint8_t i) {
       drawMine(x, y);
     } else if (cellCount(i)) {
       uint8_t n = cellCount(i);
-      tft.setTextSize(2);
+      uint8_t size = cellPx >= 30 ? 3 : 2;
+      tft.setTextSize(size);
       tft.setTextColor(pgm_read_word(&NUMBER_COLORS[n]));
-      tft.setCursor(x + 5, y + 3);
+      tft.setCursor(x + (cellPx - 5 * size) / 2, y + (cellPx - 7 * size) / 2 + 1);
       tft.print((char)('0' + n));
     }
   } else {
@@ -286,7 +299,31 @@ void displayInit() {
   tft.fillScreen(C_BLACK);
 }
 
+void displaySetLayout(uint8_t cols, uint8_t rows, uint8_t px) {
+  int16_t x0 = (320 - (int16_t)cols * px) / 2;
+  int16_t y0 = STATUS_H + (BOARD_AREA_H - (int16_t)rows * px) / 2;
+  if (px == cellPx && x0 == boardX0 && y0 == boardY0) return;
+  cellPx = px;
+  boardX0 = x0;
+  boardY0 = y0;
+  layoutChanged = true;
+}
+
+// Blacks out the screen area around a board that does not fill it.
+static void clearMargins() {
+  int16_t w = (int16_t)boardCols * cellPx, h = (int16_t)boardRows * cellPx;
+  if (boardY0 > STATUS_H) tft.fillRect(0, STATUS_H, 320, boardY0 - STATUS_H, C_BLACK);
+  if (boardY0 + h < 240) tft.fillRect(0, boardY0 + h, 320, 240 - boardY0 - h, C_BLACK);
+  if (boardX0 > 0) tft.fillRect(0, boardY0, boardX0, h, C_BLACK);
+  if (boardX0 + w < 320) tft.fillRect(boardX0 + w, boardY0, 320 - boardX0 - w, h, C_BLACK);
+}
+
 void displayNewGame(uint8_t cursor) {
+  if (layoutChanged) {
+    tft.fillRect(0, STATUS_H, 320, BOARD_AREA_H, C_BLACK);
+    layoutChanged = false;
+  }
+  clearMargins();
   cursorIdx = cursor;
   lostIdx = NO_CELL;
   gameOver = false;
@@ -295,7 +332,7 @@ void displayNewGame(uint8_t cursor) {
   bannerText = NULL;
   barW = -1;
   tft.fillRect(0, 0, 320, STATUS_H, C_STATUS_BG);
-  for (uint8_t i = 0; i < CELLS; i++) displayDrawCell(i);
+  for (uint8_t i = 0; i < boardCells; i++) displayDrawCell(i);
 }
 
 void displaySetCursor(uint8_t idx) {
@@ -309,7 +346,7 @@ void displaySetCursor(uint8_t idx) {
 void displayGameOver(uint8_t lost) {
   gameOver = true;
   lostIdx = lost;
-  for (uint8_t i = 0; i < CELLS; i++) {
+  for (uint8_t i = 0; i < boardCells; i++) {
     if (i == lost || (isFlagged(i) && !isMine(i))) displayDrawCell(i);
   }
 }
@@ -327,7 +364,7 @@ static const uint16_t BLAST_INNER[] PROGMEM = {0xFFFF, 0xFFE0, 0xFD20, 0xFFE0, 0
 bool displayExplosionFrame(uint8_t idx, uint8_t frame) {
   int16_t x, y;
   cellXY(idx, x, y);
-  int16_t cx = x + CELL_PX / 2, cy = y + CELL_PX / 2;
+  int16_t cx = x + cellPx / 2, cy = y + cellPx / 2;
 
   if (frame < EXPLOSION_FRAMES - 1) {
     int16_t r = EXPLOSION_R0 + EXPLOSION_DR * frame;
@@ -339,8 +376,9 @@ bool displayExplosionFrame(uint8_t idx, uint8_t frame) {
 
   // Clean up: redraw every cell the fireball could have touched.
   int16_t r = EXPLOSION_RMAX + 1;
-  int16_t c0 = max(0, (cx - r) / CELL_PX), c1 = min(COLS - 1, (cx + r) / CELL_PX);
-  int16_t r0 = max(0, (cy - r - STATUS_H) / CELL_PX), r1 = min(ROWS - 1, (cy + r - STATUS_H) / CELL_PX);
+  clearMargins();
+  int16_t c0 = max(0, (cx - r - boardX0) / cellPx), c1 = min(boardCols - 1, (cx + r - boardX0) / cellPx);
+  int16_t r0 = max(0, (cy - r - boardY0) / cellPx), r1 = min(boardRows - 1, (cy + r - boardY0) / cellPx);
   for (int16_t row = r0; row <= r1; row++) {
     for (int16_t col = c0; col <= c1; col++) displayDrawCell(cellIndex(row, col));
   }
@@ -360,6 +398,12 @@ void displayTitleScreen() {
   printCentered(F("HEART-RATE"), 70, 3, C_FLAG);
   printCentered(F("MINESWEEPER"), 105, 3, C_WHITE);
   printCentered(F("ECE 5"), 160, 2, C_UNREV);
+}
+
+void displayOpeningScreen() {
+  tft.fillScreen(C_BLACK);
+  printCentered(F("HEART-RATE"), 14, 3, C_FLAG);
+  printCentered(F("MINESWEEPER"), 44, 3, C_WHITE);
 }
 
 void displayCalibrateScreen() {
@@ -400,4 +444,54 @@ void displayCalFailScreen() {
   printCentered(F("No watch found."), 60, 2, C_FLAG);
   printCentered(F("Press = retry"), 120, 2, C_WHITE);
   printCentered(F("Flag = fixed timer"), 150, 2, C_WHITE);
+}
+
+// ---------- menus (drawn over the middle of the board) ----------
+
+#define MENU_W 220
+#define MENU_ITEM_H 32
+#define MENU_GAP 8
+#define MENU_PAD 10
+#define MENU_TITLE_H 24
+
+static const __FlashStringHelper *const *menuItems;
+static uint8_t menuCount;
+static int16_t menuX, menuY;  // panel top-left
+
+static void drawMenuItem(uint8_t i, bool selected) {
+  int16_t x = menuX + MENU_PAD, y = menuY + MENU_PAD + MENU_TITLE_H + i * (MENU_ITEM_H + MENU_GAP);
+  int16_t w = MENU_W - 2 * MENU_PAD;
+  uint16_t bg = selected ? C_CURSOR : C_UNREV;
+  tft.fillRect(x, y, w, MENU_ITEM_H, bg);
+  tft.drawRect(x, y, w, MENU_ITEM_H, selected ? C_WHITE : C_UNREV_LO);
+  const __FlashStringHelper *s = menuItems[i];
+  int16_t tw = (int16_t)strlen_P((const char *)s) * 12;
+  tft.setTextSize(2);
+  tft.setTextColor(C_BLACK, bg);
+  tft.setCursor(x + (w - tw) / 2, y + (MENU_ITEM_H - 14) / 2);
+  tft.print(s);
+}
+
+void displayMenu(const __FlashStringHelper *title, const __FlashStringHelper *const *items,
+                 uint8_t count, uint8_t selected) {
+  menuItems = items;
+  menuCount = count;
+  int16_t h = 2 * MENU_PAD + MENU_TITLE_H + count * MENU_ITEM_H + (count - 1) * MENU_GAP;
+  menuX = (320 - MENU_W) / 2;
+  menuY = STATUS_H + (BOARD_AREA_H - h) / 2;
+  tft.fillRect(menuX, menuY, MENU_W, h, C_BLACK);
+  tft.drawRect(menuX, menuY, MENU_W, h, C_WHITE);
+  tft.drawRect(menuX + 1, menuY + 1, MENU_W - 2, h - 2, C_WHITE);
+  int16_t tw = (int16_t)strlen_P((const char *)title) * 12;
+  tft.setTextSize(2);
+  tft.setTextColor(C_WHITE, C_BLACK);
+  tft.setCursor(menuX + (MENU_W - tw) / 2, menuY + MENU_PAD + 2);
+  tft.print(title);
+  for (uint8_t i = 0; i < count; i++) drawMenuItem(i, i == selected);
+}
+
+void displayMenuSelect(uint8_t oldSel, uint8_t newSel) {
+  if (oldSel == newSel || newSel >= menuCount) return;
+  if (oldSel < menuCount) drawMenuItem(oldSel, false);
+  drawMenuItem(newSel, true);
 }

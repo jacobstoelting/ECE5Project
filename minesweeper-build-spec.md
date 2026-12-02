@@ -118,6 +118,16 @@ Module rules:
 - **Board:** 16 columns × 11 rows of 20×20 px cells, from y = 20 to 239. 16 × 20 = 320, 11 × 20 = 220.
 - Mine count: **28** (tunable `MINE_COUNT`). Grid size and cell size are also in `config.h`, but the code may assume they fill the screen.
 
+### 5.1a Modes
+Chosen on the opening screen, and from the end-of-game menu. Normal at power-on.
+
+| Mode | Board | Cell | Mines | Move time (rest → floor) | Fixed timer |
+|---|---|---|---|---|---|
+| **Normal** | 16 × 11 | 20 px | 28 | 10 s → 3 s | 8 s |
+| **Easy** | 10 × 6, centered | 32 px | 8 | 15 s → 6 s | 12 s |
+
+Easy values are tunable (`EASY_*` in `config.h`). The board size is set at run time (`boardSetSize()`); `cells[]` stays sized for Normal, the largest board.
+
 ### 5.2 Cell storage
 One byte per cell, `uint8_t cells[176]`, packed as bit fields:
 
@@ -129,14 +139,14 @@ One byte per cell, `uint8_t cells[176]`, packed as bit fields:
 | 6 | Flagged |
 | 7 | Scratch bit used by flood fill ("queued") |
 
-Use `uint8_t` cell indices (`idx = row * COLS + col`). Provide inline helpers (`isMine(i)`, `isRevealed(i)`, `setFlag(i)`, …).
+Use `uint8_t` cell indices (`idx = row * boardCols + col`). Provide inline helpers (`isMine(i)`, `isRevealed(i)`, `setFlag(i)`, …).
 
 ### 5.3 Rules
 - **First reveal is always safe.** Mines are placed only after the first reveal, avoiding the chosen cell and its 8 neighbors (falls back to avoiding only the cell if the board is too small). Seed with `esp_random()` at that moment.
 - **Reveal (joystick press):** no effect on a flagged or already revealed cell. Revealing a mine is a loss. Revealing a 0 floods outward (section 9.3).
 - **Chord (optional, behind `ENABLE_CHORD` in config, default on):** pressing reveal on a revealed number whose adjacent flag count equals its number reveals all unflagged neighbors.
 - **Flag (flag button):** toggles a flag on an unrevealed cell. Flags count as a move for the timer.
-- **Mines-left counter** = `MINE_COUNT − flags placed` (may go negative; display it as is).
+- **Mines-left counter** = mode's mine count − flags placed (may go negative; display it as is).
 - **Win:** every non-mine cell is revealed. Auto-flag remaining mines on win.
 - **Loss:** revealing a mine, or the move timer reaching 0.
 
@@ -145,23 +155,27 @@ Use `uint8_t` cell indices (`idx = row * COLS + col`). Provide inline helpers (`
 ## 6. Game state machine
 
 ```
-BOOT → CALIBRATE → (CAL_FAIL) → READY → PLAYING → EXPLODING → LOST
-                                           │                    │
-                                           └──────→ WON ────────┴──→ READY (on press)
+BOOT → MODE_SELECT → CALIBRATE → (CAL_FAIL) → READY → PLAYING → EXPLODING → LOST ─┐
+                                                 ▲               └──────→ WON ─────┤
+                                                 │                                 ▼
+                                                 └── PLAY AGAIN ─── end menu ── CHANGE MODE → MODE_SELECT → READY
 ```
 
 | State | Enters when | Behavior | Leaves when |
 |---|---|---|---|
-| `BOOT` | Power on | Init display, input, audio, heart. Show title for ~1.5 s (non-blocking). | Timer done → `CALIBRATE` |
+| `BOOT` | Power on | Init display, input, audio, heart. Opening screen: the title. | At once → `MODE_SELECT` |
+| `MODE_SELECT` | After boot, or CHANGE MODE | Menu: NORMAL / EASY, chosen with the stick (up/down) and a press. | At boot → `CALIBRATE`; from the end menu → `READY` |
 | `CALIBRATE` | After boot, or retry | Screen: "Sit still and breathe normally". Live watch BPM and a 15 s progress bar. Collect watch readings. | 15 s elapsed: enough readings → `READY`; else → `CAL_FAIL` |
 | `CAL_FAIL` | Not enough readings | Screen: "No watch found. Press = retry, Flag = play with fixed timer." | Press → `CALIBRATE`; flag → `READY` in fixed-timer mode |
 | `READY` | New game | Draw an empty board and the status bar. Cursor at center. No timer yet. | First reveal → place mines, reveal, → `PLAYING` |
 | `PLAYING` | First reveal | Cursor, reveal, flag, timer. | Mine or timeout → `EXPLODING`; win → `WON` |
 | `EXPLODING` | Loss | Play sound 3, run the explosion animation at the losing cell (or the cursor, on timeout), reveal all mines, mark wrong flags. | Animation done (~1.5 s) → `LOST` |
-| `LOST` | After explosion | Play sound 4. Banner "BOOM" or "TOO SLOW" in the status bar. | Press → `READY` (new game, keep calibration) |
-| `WON` | All safe cells revealed | Play sound 5. Banner "CLEARED" with the elapsed time. | Press → `READY` |
+| `LOST` | After explosion | Play sound 4. Banner "BOOM" or "TOO SLOW" in the status bar. After 1.5 s (or a press), the end menu: PLAY AGAIN / CHANGE MODE. | PLAY AGAIN → `READY` (same mode, keep calibration); CHANGE MODE → `MODE_SELECT` |
+| `WON` | All safe cells revealed | Play sound 5 (only: no reveal sound for the winning reveal, since the DFPlayer drops a command sent right after another). Banner "CLEARED" with the elapsed time. End menu as in `LOST`. | As in `LOST` |
 
-Holding **both** buttons for 2 s in `READY`, `LOST`, or `WON` reruns calibration.
+Holding **both** buttons for 2 s in `READY`, `LOST`, or `WON` reruns calibration. In `READY`, a press while the other button is already down does nothing, so hold flag first, then the stick.
+
+While the Uno link is down during `PLAYING`, the move timer pauses.
 
 All states are driven from `loop()`; no state may block with `delay()` except the one-time hardware init in `setup()`.
 
