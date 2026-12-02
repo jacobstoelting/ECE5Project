@@ -98,6 +98,6 @@
 #define JOY_INVERT_Y 0
 #define JOY_SWAP_XY 0
 
-#define DEBUG_SERIAL 1
+#define DEBUG_SERIAL 0
 
 #endif
