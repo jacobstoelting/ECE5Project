@@ -1,6 +1,15 @@
 #include "board.h"
 
 uint8_t cells[CELLS];
+uint8_t boardCols = COLS, boardRows = ROWS, boardCells = CELLS;
+
+void boardSetSize(uint8_t cols, uint8_t rows) {
+  if (cols == 0 || rows == 0 || cols > 255 / rows || cols * rows > CELLS) return;
+  boardCols = cols;
+  boardRows = rows;
+  boardCells = cols * rows;
+  boardReset();
+}
 
 // Fills out[] with the indices of idx's in-bounds neighbors; returns how many.
 static uint8_t neighbors(uint8_t idx, uint8_t out[8]) {
@@ -9,7 +18,7 @@ static uint8_t neighbors(uint8_t idx, uint8_t out[8]) {
     for (int8_t dc = -1; dc <= 1; dc++) {
       if (dr == 0 && dc == 0) continue;
       int8_t nr = (int8_t)r + dr, nc = (int8_t)c + dc;
-      if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+      if (nr < 0 || nr >= boardRows || nc < 0 || nc >= boardCols) continue;
       out[n++] = cellIndex((uint8_t)nr, (uint8_t)nc);
     }
   }
@@ -34,12 +43,12 @@ static uint32_t rngNext() {
 }
 
 void boardReset() {
-  for (uint8_t i = 0; i < CELLS; i++) cells[i] = 0;
+  for (uint8_t i = 0; i < CELLS; i++) cells[i] = 0;  // whole array, any board size
 }
 
 void boardRecount() {
   uint8_t nb[8];
-  for (uint8_t i = 0; i < CELLS; i++) {
+  for (uint8_t i = 0; i < boardCells; i++) {
     uint8_t n = neighbors(i, nb), count = 0;
     for (uint8_t k = 0; k < n; k++) {
       if (isMine(nb[k])) count++;
@@ -53,13 +62,13 @@ void boardPlaceMines(uint8_t safeIdx, uint8_t mineCount, uint32_t seed) {
 
   uint8_t nb[8];
   uint8_t excluded = 1 + neighbors(safeIdx, nb);
-  bool avoidNeighbors = (uint16_t)mineCount + excluded <= CELLS;
+  bool avoidNeighbors = (uint16_t)mineCount + excluded <= boardCells;
   if (!avoidNeighbors) excluded = 1;
-  if (mineCount > CELLS - excluded) mineCount = CELLS - excluded;
+  if (mineCount > boardCells - excluded) mineCount = boardCells - excluded;
 
   uint8_t placed = 0;
   while (placed < mineCount) {
-    uint8_t i = rngNext() % CELLS;
+    uint8_t i = rngNext() % boardCells;
     if (isMine(i)) continue;
     if (avoidNeighbors ? isNeighborOrSelf(i, safeIdx) : i == safeIdx) continue;
     cells[i] |= CELL_MINE;
@@ -103,7 +112,7 @@ RevealResult boardReveal(uint8_t idx, CellChangedFn onChange, uint8_t *lostIdx) 
     }
   }
 
-  for (uint8_t i = 0; i < CELLS; i++) cells[i] &= ~CELL_QUEUED;
+  for (uint8_t i = 0; i < boardCells; i++) cells[i] &= ~CELL_QUEUED;
   return REVEAL_OK;
 }
 
@@ -140,7 +149,7 @@ bool boardToggleFlag(uint8_t idx) {
 
 uint8_t boardFlagCount() {
   uint8_t n = 0;
-  for (uint8_t i = 0; i < CELLS; i++) {
+  for (uint8_t i = 0; i < boardCells; i++) {
     if (isFlagged(i)) n++;
   }
   return n;
@@ -148,7 +157,7 @@ uint8_t boardFlagCount() {
 
 uint8_t boardMineCount() {
   uint8_t n = 0;
-  for (uint8_t i = 0; i < CELLS; i++) {
+  for (uint8_t i = 0; i < boardCells; i++) {
     if (isMine(i)) n++;
   }
   return n;
@@ -159,14 +168,14 @@ int16_t boardMinesLeft() {
 }
 
 bool boardIsWon() {
-  for (uint8_t i = 0; i < CELLS; i++) {
+  for (uint8_t i = 0; i < boardCells; i++) {
     if (!isMine(i) && !isRevealed(i)) return false;
   }
   return true;
 }
 
 void boardRevealAllMines(CellChangedFn onChange) {
-  for (uint8_t i = 0; i < CELLS; i++) {
+  for (uint8_t i = 0; i < boardCells; i++) {
     if (isMine(i) && !isRevealed(i) && !isFlagged(i)) {
       cells[i] |= CELL_REVEALED;
       notify(onChange, i);
@@ -175,7 +184,7 @@ void boardRevealAllMines(CellChangedFn onChange) {
 }
 
 void boardFlagAllMines(CellChangedFn onChange) {
-  for (uint8_t i = 0; i < CELLS; i++) {
+  for (uint8_t i = 0; i < boardCells; i++) {
     if (isMine(i) && !isFlagged(i)) {
       cells[i] |= CELL_FLAGGED;
       notify(onChange, i);

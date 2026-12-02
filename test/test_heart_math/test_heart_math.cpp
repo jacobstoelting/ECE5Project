@@ -40,6 +40,13 @@ void test_move_time_floor() {
   TEST_ASSERT_EQUAL_INT32(3000, moveTimeMs(200, 60));
 }
 
+void test_move_time_custom_range() {
+  TEST_ASSERT_EQUAL_INT32(EASY_T_MAX_MS, moveTimeMs(70, 70, EASY_T_MAX_MS, EASY_T_MIN_MS));
+  TEST_ASSERT_EQUAL_INT32(EASY_T_MAX_MS - 10 * T_SLOPE_MS_PER_BPM,
+                          moveTimeMs(80, 70, EASY_T_MAX_MS, EASY_T_MIN_MS));
+  TEST_ASSERT_EQUAL_INT32(EASY_T_MIN_MS, moveTimeMs(200, 70, EASY_T_MAX_MS, EASY_T_MIN_MS));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_ibi_range);
@@ -47,5 +54,6 @@ int main() {
   RUN_TEST(test_move_time_at_or_below_rest_is_max);
   RUN_TEST(test_move_time_slope);
   RUN_TEST(test_move_time_floor);
+  RUN_TEST(test_move_time_custom_range);
   return UNITY_END();
 }

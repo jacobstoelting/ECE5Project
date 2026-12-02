@@ -40,13 +40,22 @@
 #define LINK_PERIOD_MS 20
 #define LINK_LOST_MS 250UL  // no line this long: stick centered, buttons up
 
-// Board
+// Board (Normal mode). The largest board; it fills the screen.
 #define COLS 16
 #define ROWS 11
 #define CELL_PX 20
 #define STATUS_H 20
 #define MINE_COUNT 28
 #define ENABLE_CHORD 1
+
+// Easy mode: fewer, bigger squares (centered on screen) and more time per move.
+#define EASY_COLS 10
+#define EASY_ROWS 6
+#define EASY_CELL_PX 32
+#define EASY_MINE_COUNT 8
+#define EASY_T_MAX_MS 15000L
+#define EASY_T_MIN_MS 6000L
+#define EASY_FIXED_MOVE_MS 12000L
 
 // Heart timer
 #define CAL_MS 15000UL

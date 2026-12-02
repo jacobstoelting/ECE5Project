@@ -1,18 +1,30 @@
+// Heart-Rate Minesweeper on the ESP32-2432S028R ("CYD").
+// The Uno (src/uno/controller.cpp) streams the joystick and flag button and
+// plays the sounds; the Garmin watch is read over Bluetooth LE.
+// Game logic lives in game.cpp; this file only starts and runs the modules.
 #include <Arduino.h>
 
-// put function declarations here:
-int myFunction(int, int);
+#include "audio.h"
+#include "display.h"
+#include "game.h"
+#include "heart.h"
+#include "input.h"
+
+void setup();
+void loop();
 
 void setup() {
-  // put your setup code here, to run once:
-  int result = myFunction(2, 3);
+  Serial.begin(115200);
+  inputInit();
+  audioInit();
+  displayInit();
+  heartInit();
+  gameInit();
 }
 
 void loop() {
-  // put your main code here, to run repeatedly:
-}
-
-// put function definitions here:
-int myFunction(int x, int y) {
-  return x + y;
+  inputUpdate();
+  heartUpdate();
+  audioUpdate();
+  gameUpdate();
 }

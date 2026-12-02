@@ -65,7 +65,7 @@ static void assertNoQueuedBits() {
   }
 }
 
-void setUp() { boardReset(); resetChanges(); }
+void setUp() { boardSetSize(COLS, ROWS); resetChanges(); }
 void tearDown() {}
 
 // ---------- mine placement ----------
@@ -328,6 +328,38 @@ void test_reveal_all_mines_keeps_flags() {
   TEST_ASSERT_EQUAL_UINT8(1, changedCount);
 }
 
+// ---------- smaller board (Easy mode) ----------
+
+void test_small_board_mines_counts_and_safe_start() {
+  for (uint32_t s = 1; s <= SEED_RUNS; s++) {
+    boardSetSize(EASY_COLS, EASY_ROWS);
+    TEST_ASSERT_EQUAL_UINT8(EASY_COLS * EASY_ROWS, boardCells);
+    uint8_t safe = (uint8_t)(s % boardCells);
+    boardPlaceMines(safe, EASY_MINE_COUNT, s);
+    TEST_ASSERT_EQUAL_UINT8(EASY_MINE_COUNT, boardMineCount());
+    for (uint8_t i = boardCells; i < CELLS; i++) TEST_ASSERT_EQUAL_UINT8(0, cells[i]);
+    for (uint8_t i = 0; i < boardCells; i++) {
+      if (i == safe || adjacent(i, safe)) TEST_ASSERT_FALSE(isMine(i));
+      TEST_ASSERT_EQUAL_UINT8(bruteCount(i), cellCount(i));
+    }
+  }
+}
+
+void test_small_board_flood_fill_stays_in_bounds() {
+  boardSetSize(EASY_COLS, EASY_ROWS);
+  boardPlaceMines(0, 0, 1);  // no mines: one reveal clears the board
+  TEST_ASSERT_EQUAL(REVEAL_OK, boardReveal(0, recordChange, NULL));
+  TEST_ASSERT_EQUAL_UINT8(EASY_COLS * EASY_ROWS, changedCount);
+  TEST_ASSERT_TRUE(boardIsWon());
+  for (uint8_t i = boardCells; i < CELLS; i++) TEST_ASSERT_EQUAL_UINT8(0, cells[i]);
+}
+
+void test_set_size_rejects_too_big() {
+  boardSetSize(COLS + 1, ROWS);
+  TEST_ASSERT_EQUAL_UINT8(COLS, boardCols);
+  TEST_ASSERT_EQUAL_UINT8(ROWS, boardRows);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_exact_mine_count_many_seeds);
@@ -352,5 +384,8 @@ int main() {
   RUN_TEST(test_chord_with_wrong_flag_hits_mine);
   RUN_TEST(test_chord_ignores_unrevealed_and_zero_cells);
   RUN_TEST(test_reveal_all_mines_keeps_flags);
+  RUN_TEST(test_small_board_mines_counts_and_safe_start);
+  RUN_TEST(test_small_board_flood_fill_stays_in_bounds);
+  RUN_TEST(test_set_size_rejects_too_big);
   return UNITY_END();
 }
