@@ -14,7 +14,10 @@
 // 2. Plays sounds on a DFPlayer Mini (SoftwareSerial on D2/D3) when the CYD
 //    sends, on the Uno's hardware RX (D0):
 //
-//      P <track>\n   play /mp3/<track>.mp3 (0001.mp3 ... 0005.mp3)
+//      P <track>\n   play /mp3/<track>.mp3 (cuts off the current sound)
+//      A <track>\n   play /ADVERT/<track>.mp3 over the music; the music
+//                    pauses and resumes where it left off
+//      M <track>\n   loop /mp3/<track>.mp3 as background music; M 0 stops it
 //      V <0-30>\n    set the volume
 //
 // Wiring: Uno D1 -> 1 kOhm -> CYD GPIO27 (CN1), 2 kOhm from GPIO27 to GND.
@@ -38,7 +41,8 @@ static bool cmdOverflow;
 
 static void runCommand() {
   cmd[cmdLen] = '\0';
-  if ((cmd[0] != 'P' && cmd[0] != 'V') || cmd[1] != ' ') return;
+  char op = cmd[0];
+  if ((op != 'P' && op != 'A' && op != 'M' && op != 'V') || cmd[1] != ' ') return;
   const char *p = cmd + 2;
   if (*p < '0' || *p > '9') return;
   int v = 0;
@@ -51,8 +55,17 @@ static void runCommand() {
   // Each command is 10 bytes over SoftwareSerial (~10 ms with interrupts
   // off) plus the library's short pause. The CYD rate-limits its requests,
   // so link bytes are not lost meanwhile.
-  if (cmd[0] == 'P') {
+  if (op == 'P') {
     if (v >= 1) dfPlayer.playMp3Folder(v);
+  } else if (op == 'A') {
+    if (v >= 1) dfPlayer.advertise(v);
+  } else if (op == 'M') {
+    if (v >= 1) {
+      dfPlayer.playMp3Folder(v);
+      dfPlayer.enableLoop();  // repeat the current track
+    } else {
+      dfPlayer.stop();
+    }
   } else {
     dfPlayer.volume(v > 30 ? 30 : v);
   }

@@ -58,6 +58,8 @@ The CYD sends commands back on the same UART (GPIO22 → Uno D0), only when need
 
 ```
 P <track>\n     play /mp3/<track>.mp3 on the DFPlayer (cuts off the current sound)
+A <track>\n     play /ADVERT/<track>.mp3 over the music (the music pauses, then resumes)
+M <track>\n     loop /mp3/<track>.mp3 as background music; M 0 stops it
 V <0-30>\n      set the DFPlayer volume
 ```
 
@@ -215,7 +217,7 @@ The status bar shows `HR --` and a different color for the timer bar while in fa
 
 ## 8. Sound
 
-Sounds are MP3 files on the DFPlayer Mini's own microSD card, played by the Uno when the CYD sends `P <track>` (section 2.3). Card: FAT32, 32 GB or less, folder `/mp3`.
+Sounds are MP3 files on the DFPlayer Mini's own microSD card, played by the Uno when the CYD sends `P`, `A`, or `M` (section 2.3). Card: FAT32, 32 GB or less, folders `/mp3` and `/ADVERT`.
 
 | File | Event |
 |---|---|
@@ -224,14 +226,18 @@ Sounds are MP3 files on the DFPlayer Mini's own microSD card, played by the Uno 
 | `/mp3/0003.mp3` | Explosion (mine or timeout), ~1.5 s |
 | `/mp3/0004.mp3` | Lose jingle, played after the explosion finishes (`EXPLOSION_SOUND_MS`, ~1500 ms) |
 | `/mp3/0005.mp3` | Win |
+| `/mp3/0006.mp3` | Background music, looped from the moment a new board appears until the game ends |
+| `/ADVERT/0001.mp3` … `0005.mp3` | Copies of `/mp3/0001` … `0005`, played over the music |
+
+**Background music** (`MUSIC_ENABLE`, default on): `audioMusic(true)` on entering READY sends `M 6`; the Uno plays track 6 and turns on single-track repeat. While the music is on, `audioPlay()` sends the reveal and flag sounds as `A n` (DFPlayer advert: the music pauses and resumes where it left off). The explosion, lose, and win sounds are sent as `P n`, which replaces the music; the next READY starts it again.
 
 `audio.cpp` (CYD):
-- `audioPlay(n)` sends `P n`; the DFPlayer cuts off the current sound. `audioPlayAfter(n, ms)` queues one delayed sound, fired from `audioUpdate()`.
+- `audioPlay(n)` sends `P n` (or `A n` over the music, see above); `P` cuts off the current sound. `audioPlayAfter(n, ms)` queues one delayed sound, fired from `audioUpdate()`.
 - Rate limit: ignore a request less than `AUDIO_MIN_GAP_MS` (60 ms) after the previous one, except sounds 3, 4, 5. This also keeps commands from arriving while the Uno's `SoftwareSerial` has interrupts off.
 - `audioOk()` = link up and the Uno reports `audio = 1`.
 - Volume `AUDIO_VOLUME` (0–30) is set by the Uno at startup; `audioSetVolume()` sends `V n`.
 
-`src/uno/controller.cpp` (Uno): starts the DFPlayer with a reset and checks its startup message for the SD card (a missing module adds ~2 s to boot), then runs the input stream and parses `P`/`V` lines from the hardware RX.
+`src/uno/controller.cpp` (Uno): starts the DFPlayer with a reset and checks its startup message for the SD card (a missing module adds ~2 s to boot), then runs the input stream and parses `P`/`A`/`M`/`V` lines from the hardware RX.
 
 ---
 

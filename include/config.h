@@ -75,7 +75,8 @@
 #define BLE_BPM_MIN 40          // readings outside this range count as "no signal"
 #define BLE_BPM_MAX 200
 
-// Audio: DFPlayer Mini on the Uno, files /mp3/0001.mp3 ... 0005.mp3 on its SD card.
+// Audio: DFPlayer Mini on the Uno. SD card: /mp3/0001.mp3 ... 0006.mp3, and
+// copies of 0001-0005 in /ADVERT (effects played over the music).
 #define AUDIO_VOLUME 17       // DFPlayer volume, 0-30 (the Uno sets it at startup)
 #define AUDIO_MIN_GAP_MS 60UL // drop non-critical sounds sent closer together than this
 #define TRK_REVEAL 1
@@ -83,6 +84,8 @@
 #define TRK_EXPLODE 3
 #define TRK_LOSE 4
 #define TRK_WIN 5
+#define TRK_MUSIC 6           // background music, looped during a game
+#define MUSIC_ENABLE 1        // 0 = no background music
 #define EXPLOSION_SOUND_MS 1500UL
 
 // Explosion animation: frames x frame time ~ EXPLOSION_SOUND_MS

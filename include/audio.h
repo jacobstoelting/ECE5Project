@@ -12,10 +12,15 @@ bool audioInit();
 // True while the Uno reports its DFPlayer and SD card are working.
 bool audioOk();
 
-// Plays sound <track> (TRK_* in config.h) now, cutting off whatever is playing. Requests
-// less than AUDIO_MIN_GAP_MS after the previous one are dropped, except the
-// explosion, lose, and win tracks.
+// Plays sound <track> (TRK_* in config.h) now. While the music is on, the
+// reveal and flag sounds play over it; the explosion, lose, and win tracks stop
+// the music. Requests less than AUDIO_MIN_GAP_MS after the previous one are
+// dropped, except the explosion, lose, and win tracks.
 void audioPlay(uint8_t track);
+
+// Starts (true) or stops (false) the looping background music TRK_MUSIC.
+// Does nothing if it is already in that state or MUSIC_ENABLE is 0.
+void audioMusic(bool on);
 
 // Queues one track to play `ms` from now (replaces any queued track).
 void audioPlayAfter(uint8_t track, uint32_t ms);
