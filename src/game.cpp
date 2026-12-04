@@ -212,6 +212,7 @@ static void enter(State s) {
       displayNewGame(cursor);
       displayStatusMines(boardMinesLeft());
       displayStatusHeart(heartBpm());
+      audioMusic(true);
       displayTimerBarEmpty();
       break;
 

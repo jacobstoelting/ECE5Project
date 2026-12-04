@@ -34,7 +34,9 @@ SPEAK connector and microSD slot are not used.
 
 On the DFPlayer's microSD (FAT32, 32 GB or less), in a folder named `mp3`:
 `0001.mp3` reveal, `0002.mp3` flag, `0003.mp3` explosion, `0004.mp3` lose,
-`0005.mp3` win.
+`0005.mp3` win, `0006.mp3` background music (loops during a game).
+Also make a folder named `ADVERT` holding copies of `0001.mp3` … `0005.mp3`:
+the DFPlayer plays those on top of the music, which then resumes.
 
 ## Build and upload
 
@@ -84,7 +86,7 @@ The timer pauses while the Uno link is down (Uno unplugged or resetting).
 ## Tunables
 
 All in `include/config.h`: Easy mode's `EASY_*` values, `MINE_COUNT`, `FIXED_MOVE_MS`, `T_MAX_MS`,
-`T_MIN_MS`, `T_SLOPE_MS_PER_BPM`, `CAL_MS`, `AUDIO_VOLUME`, joystick
+`T_MIN_MS`, `T_SLOPE_MS_PER_BPM`, `CAL_MS`, `AUDIO_VOLUME`, `MUSIC_ENABLE`, joystick
 `JOY_DEADZONE` / repeat rates / `JOY_INVERT_X/Y` / `JOY_SWAP_XY`, and
 `DEBUG_SERIAL` (state changes on the CYD's serial monitor).
 
