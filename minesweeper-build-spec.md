@@ -167,7 +167,7 @@ BOOT → MODE_SELECT → CALIBRATE → (CAL_FAIL) → READY → PLAYING → EXPL
 |---|---|---|---|
 | `BOOT` | Power on | Init display, input, audio, heart. Opening screen: the title. | At once → `MODE_SELECT` |
 | `MODE_SELECT` | After boot, or CHANGE MODE | Menu: NORMAL / EASY, chosen with the stick (up/down) and a press. | At boot → `CALIBRATE`; from the end menu → `READY` |
-| `CALIBRATE` | After boot, or retry | Screen: "Sit still and breathe normally". Live watch BPM and a 15 s progress bar. Collect watch readings. | 15 s elapsed: enough readings → `READY`; else → `CAL_FAIL` |
+| `CALIBRATE` | After boot, or retry | Screen: "Sit still and breathe normally". Live watch BPM and a 5 s progress bar. Collect watch readings. | 5 s elapsed: enough readings → `READY`; else → `CAL_FAIL` |
 | `CAL_FAIL` | Not enough readings | Screen: "No watch found. Press = retry, Flag = play with fixed timer." | Press → `CALIBRATE`; flag → `READY` in fixed-timer mode |
 | `READY` | New game | Draw an empty board and the status bar. Cursor at center. No timer yet. | First reveal → place mines, reveal, → `PLAYING` |
 | `PLAYING` | First reveal | Cursor, reveal, flag, timer. | Mine or timeout → `EXPLODING`; win → `WON` |
@@ -193,7 +193,7 @@ All states are driven from `loop()`; no state may block with `delay()` except th
 - Signal lost: no reading for `HR_LOST_MS` (3 s), an out-of-range value, or a disconnect → `heartValid() == false`.
 
 ### 7.2 Calibration
-- 15 s window (`CAL_MS`). Needs at least `BLE_CAL_MIN_READINGS` (10) readings.
+- 5 s window (`CAL_MS`). Needs at least `BLE_CAL_MIN_READINGS` (3) readings.
 - `BPM_rest` = average of the readings in the window. RAM only.
 
 ### 7.3 Move time formula
@@ -338,16 +338,16 @@ Debug output: `#define DEBUG_SERIAL 1` enables `Serial` (CYD USB, 115200) loggin
 
 // Watch
 #define WATCH_NAME ""
-#define BLE_CAL_MIN_READINGS 10
+#define BLE_CAL_MIN_READINGS 3
 #define BLE_BPM_MIN 40
 #define BLE_BPM_MAX 200
 
 // Audio
-#define AUDIO_VOLUME 17
+#define AUDIO_VOLUME 18
 #define AUDIO_MIN_GAP_MS 60UL
 ```
 
-Board, heart-timer, input, and explosion constants are unchanged from the Uno version (`COLS 16`, `ROWS 11`, `MINE_COUNT 28`, `CAL_MS 15000`, `T_MAX_MS 10000`, `T_MIN_MS 3000`, `T_SLOPE_MS_PER_BPM 200`, `FIXED_MOVE_MS 8000`, `JOY_DEADZONE 200`, …).
+Board, heart-timer, input, and explosion constants are unchanged from the Uno version (`COLS 16`, `ROWS 11`, `MINE_COUNT 28`, `CAL_MS 5000`, `T_MAX_MS 10000`, `T_MIN_MS 3000`, `T_SLOPE_MS_PER_BPM 200`, `FIXED_MOVE_MS 8000`, `JOY_DEADZONE 200`, …).
 
 ---
 

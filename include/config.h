@@ -58,7 +58,7 @@
 #define EASY_FIXED_MOVE_MS 12000L
 
 // Heart timer
-#define CAL_MS 15000UL
+#define CAL_MS 5000UL
 #define IBI_MIN_MS 300
 #define IBI_MAX_MS 1500
 #define HR_LOST_MS 3000UL
@@ -71,13 +71,13 @@
 // Connect only to a device whose advertised name contains WATCH_NAME;
 // "" = the first heart-rate broadcaster found.
 #define WATCH_NAME ""
-#define BLE_CAL_MIN_READINGS 10 // watch readings (about 1 per second) needed in CAL_MS
+#define BLE_CAL_MIN_READINGS 3  // watch readings (about 1 per second) needed in CAL_MS
 #define BLE_BPM_MIN 40          // readings outside this range count as "no signal"
 #define BLE_BPM_MAX 200
 
 // Audio: DFPlayer Mini on the Uno. SD card: /mp3/0001.mp3 ... 0006.mp3, and
 // copies of 0001-0005 in /ADVERT (effects played over the music).
-#define AUDIO_VOLUME 17       // DFPlayer volume, 0-30 (the Uno sets it at startup)
+#define AUDIO_VOLUME 18       // DFPlayer volume, 0-30 (the Uno sets it at startup)
 #define AUDIO_MIN_GAP_MS 60UL // drop non-critical sounds sent closer together than this
 #define TRK_REVEAL 1
 #define TRK_FLAG 2

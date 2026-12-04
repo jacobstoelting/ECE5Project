@@ -68,7 +68,7 @@ Without the watch the game uses the fixed move timer (`FIXED_MOVE_MS`).
 
 1. Power on with the stick untouched. Choose **NORMAL** or **EASY** (stick
    up/down, press to choose). Easy has fewer, bigger squares, 8 mines, and
-   more time per move. Then sit still for the 15 s calibration.
+   more time per move. Then sit still for the 5 s calibration.
    If the watch isn't found: press the stick to retry, or the flag button to
    play with the fixed timer.
 2. Move with the joystick. **Press the stick** to reveal a square (on a

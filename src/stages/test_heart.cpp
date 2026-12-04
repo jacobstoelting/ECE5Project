@@ -5,7 +5,7 @@
 // controller linked for the buttons. Serial (USB) at 115200 shows the
 // Bluetooth search ("[heart] ..." lines) and each result.
 //
-// At power-on it runs the 15 s calibration (sit still), then shows the
+// At power-on it runs the 5 s calibration (sit still), then shows the
 // result. After that, every 500 ms it prints BPM, validity, resting BPM, and
 // the move time T_ms the game would give; the timer bar on screen shows T_ms
 // (green = formula, orange = fixed-timer fallback).
@@ -29,7 +29,7 @@ static uint32_t lastPrint;
 static bool wasCalibrating;
 
 static void startCalibration() {
-  Serial.println(F("Calibration: sit still for 15 s"));
+  Serial.println(F("Calibration: sit still for 5 s"));
   displayCalibrateScreen();
   heartCalStart();
   wasCalibrating = true;
